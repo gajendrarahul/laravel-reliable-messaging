@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Laravel;
 
+use Gajendrarahul\ReliableMessaging\Application\Dispatch\LeaseRecovery;
+use Gajendrarahul\ReliableMessaging\Application\Dispatch\RecoveryRunner;
 use Gajendrarahul\ReliableMessaging\Application\Endpoints\EndpointManager;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\AttemptCompletion;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryPipeline;
@@ -32,6 +34,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\OutboxRecorder;
 use Gajendrarahul\ReliableMessaging\Contracts\RetryPolicy;
 use Gajendrarahul\ReliableMessaging\Contracts\SecretCipher;
 use Gajendrarahul\ReliableMessaging\Contracts\SecretGenerator;
+use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantActivation;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantConnectionResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantContextResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantDatabaseManager;
@@ -73,6 +76,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\NullTenantDatabaseMan
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\SingleTenantResolver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\TenantScope;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Wakeup\NullWakeupNotifier;
+use Gajendrarahul\ReliableMessaging\Laravel\Console\RecoverExpiredCommand;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Contracts\Foundation\Application;
@@ -119,6 +123,8 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             // Published, never auto-loaded: the host chooses where the tables go.
             $this->publishes($this->migrations(''), self::MIGRATIONS_PUBLISH_TAG);
             $this->publishes($this->migrations('optional/'), self::TENANT_INDEX_PUBLISH_TAG);
+
+            $this->commands([RecoverExpiredCommand::class]);
         }
     }
 
@@ -273,6 +279,8 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
     {
         $this->app->bind(AttemptRepository::class, DbAttemptRepository::class);
 
+        $this->app->bind(TenantActivation::class, static fn (Application $app): TenantActivation => $app->make(TenantScope::class));
+
         $this->app->bind(RetryPolicy::class, static fn (Application $app): RetryPolicy => new FixedDelayRetryPolicy(
             $app->make(Settings::class)->retryInitialDelaySeconds,
         ));
@@ -333,6 +341,39 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $logger,
             );
         });
+
+        $this->app->bind(LeaseRecovery::class, static fn (Application $app): LeaseRecovery => new LeaseRecovery(
+            $app->make(TransactionRunner::class),
+            $app->make(ClaimStrategyFactory::class),
+            $app->make(DeliveryRepository::class),
+            $app->make(AttemptRepository::class),
+            $app->make(MessageRepository::class),
+            $app->make(AuditLog::class),
+            new BoundedRetryPolicy($app->make(RetryPolicy::class)),
+            $app->make(Clock::class),
+            $app->make(LoggerInterface::class),
+            $app->make(Settings::class)->recoveryBatch,
+        ));
+
+        $this->app->bind(RecoveryRunner::class, static function (Application $app): RecoveryRunner {
+            $settings = $app->make(Settings::class);
+
+            return new RecoveryRunner(
+                $settings->tenancyMode,
+                self::connectionName($app, $settings),
+                $app->make(TenantDatabaseManager::class),
+                $app->make(TenantConnectionResolver::class),
+                $app->make(TenantActivation::class),
+                $app->make(WorkerDatabase::class),
+                $app->make(LeaseRecovery::class),
+                $app->make(LoggerInterface::class),
+            );
+        });
+    }
+
+    private static function connectionName(Application $app, Settings $settings): string
+    {
+        return $settings->connection ?? (string) $app->make(DatabaseManager::class)->getDefaultConnection();
     }
 
     /** config('app.name'), slugified. */

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Tests\Support;
 
+use Gajendrarahul\ReliableMessaging\Application\Dispatch\LeaseRecovery;
+use Gajendrarahul\ReliableMessaging\Application\Dispatch\RecoveryCounts;
+use Gajendrarahul\ReliableMessaging\Application\Dispatch\RecoveryRequest;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryPipeline;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryReport;
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
@@ -141,6 +144,11 @@ abstract class DispatchTestCase extends EndpointTestCase
     protected function deliver(LeasedDelivery $delivery, string $worker = 'worker-a'): DeliveryReport
     {
         return $this->application()->make(DeliveryPipeline::class)->process($this->tenant($delivery->tenantId), $delivery, $worker);
+    }
+
+    protected function recover(?RecoveryRequest $request = null): RecoveryCounts
+    {
+        return $this->application()->make(LeaseRecovery::class)->recover($this->tenant(), $request ?? new RecoveryRequest(100));
     }
 
     /**

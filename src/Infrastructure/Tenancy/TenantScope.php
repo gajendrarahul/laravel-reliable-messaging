@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy;
 
+use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantActivation;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantDatabaseManager;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Psr\Log\LoggerInterface;
@@ -12,7 +13,7 @@ use Psr\Log\LoggerInterface;
  * The one place a tenant is activated. Deactivation is guaranteed, including
  * when activation, the identity check or the work throws.
  */
-final class TenantScope
+final class TenantScope implements TenantActivation
 {
     /** @var list<string> connections left open, least recently used first */
     private array $open = [];

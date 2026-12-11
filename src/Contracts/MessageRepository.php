@@ -9,6 +9,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Message\MessageDraft;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageRecord;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageStatus;
 use Gajendrarahul\ReliableMessaging\Domain\Message\StoredMessageRef;
+use Gajendrarahul\ReliableMessaging\Domain\Message\UnsettledMessage;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\MessageId;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 
@@ -31,4 +32,15 @@ interface MessageRepository extends TenantAwareRepository
      * a transaction, after changing the deliveries.
      */
     public function settle(TenantContext $tenant, MessageId $id): MessageStatus;
+
+    /**
+     * Locks pending messages that have no pending or in-flight delivery, skipping
+     * locked ones. Call it inside a transaction and settle what it returns. The
+     * tenant context chooses the connection; the filters choose the tenants.
+     *
+     * @param  list<string>|null  $tenants  null means every tenant
+     * @param  list<string>  $excludeTenants
+     * @return list<UnsettledMessage>
+     */
+    public function findUnsettled(TenantContext $tenant, int $limit, int $minAgeSeconds, ?array $tenants = null, array $excludeTenants = []): array;
 }

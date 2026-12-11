@@ -8,6 +8,7 @@ use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryResult;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\CompletionCommand;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportResult;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportResultKind;
+use Gajendrarahul\ReliableMessaging\Events\Outbox\StaleLeaseResultDiscarded;
 use Gajendrarahul\ReliableMessaging\Tests\Support\DispatchTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -78,6 +79,30 @@ final class CompleteTest extends DispatchTestCase
         self::assertSame('timeout', $row['last_failure_code']);
         self::assertEquals([1, 2], array_column($this->attempts($db, $id), 'attempt_number'));
         self::assertSame('dead_lettered', $this->messageStatusOf($db, $id));
+    }
+
+    #[DataProvider('engines')]
+    public function test_a_result_for_a_lost_lease_writes_nothing(string $server): void
+    {
+        $db = $this->dispatchDatabase($server);
+        [$id] = $this->pending($db);
+        $delivery = $this->claimOne();
+        // While the request is out, the lease expires and someone else recovers it.
+        $this->transport->using(function () use ($db, $id): null {
+            $this->expireLease($db, $id);
+            $this->recover();
+
+            return null;
+        });
+
+        self::assertSame(DeliveryResult::Stale, $this->deliver($delivery)->result);
+
+        self::assertSame('pending', $this->delivery($db, $id)['status']);
+        self::assertSame(['abandoned'], array_column($this->attempts($db, $id), 'outcome'));
+        $events = $this->published(StaleLeaseResultDiscarded::class);
+        self::assertCount(1, $events);
+        self::assertSame('delivered', $events[0]->observedOutcome);
+        self::assertContains('warning messaging.delivery.stale_result_discarded', $this->logger->lines);
     }
 
     #[DataProvider('engines')]

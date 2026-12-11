@@ -27,6 +27,23 @@ final class BeginAttemptTest extends DispatchTestCase
         self::assertNotNull($row['last_attempt_at']);
     }
 
+    /** Waiting in a claimed batch must not eat into the time allowed for sending. */
+    #[DataProvider('engines')]
+    public function test_it_renews_the_lease_so_recovery_leaves_it_alone(string $server): void
+    {
+        $db = $this->dispatchDatabase($server);
+        [$id] = $this->pending($db);
+        $delivery = $this->claimOne();
+        $this->expireLease($db, $id);
+
+        $this->deliveries()->beginAttempt($this->tenant(), $delivery->id, $delivery->lease, 90);
+
+        $row = $this->delivery($db, $id);
+        self::assertSame(90.0, round($this->seconds($row['lease_expires_at']) - $this->seconds($row['attempt_started_at'])));
+        self::assertTrue($this->recover()->isEmpty());
+        self::assertSame('in_flight', $this->delivery($db, $id)['status']);
+    }
+
     #[DataProvider('engines')]
     public function test_it_changes_nothing_without_the_current_lease(string $server): void
     {

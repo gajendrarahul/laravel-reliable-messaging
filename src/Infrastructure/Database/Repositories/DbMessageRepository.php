@@ -11,6 +11,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Message\MessageRecord;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageSettlement;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageStatus;
 use Gajendrarahul\ReliableMessaging\Domain\Message\StoredMessageRef;
+use Gajendrarahul\ReliableMessaging\Domain\Message\UnsettledMessage;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\MessageId;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Dialect\SqlDialect;
@@ -18,6 +19,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Dialect\SqlDialectFa
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionResolverInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\Expression;
 
 final class DbMessageRepository implements MessageRepository
@@ -145,6 +147,40 @@ final class DbMessageRepository implements MessageRepository
         }
 
         return $status;
+    }
+
+    public function findUnsettled(TenantContext $tenant, int $limit, int $minAgeSeconds, ?array $tenants = null, array $excludeTenants = []): array
+    {
+        $connection = $this->connection($tenant);
+        $dialect = $this->dialects->for($connection);
+        $messages = $this->tables->messages();
+        $deliveries = $this->tables->deliveries();
+
+        $query = $connection->table($messages)
+            ->useWritePdo()
+            ->where('status', MessageStatus::Pending->value)
+            ->whereRaw('recorded_at < '.$dialect->addSeconds($dialect->dbNow()), [-$minAgeSeconds])
+            ->whereNotExists(static function (Builder $open) use ($messages, $deliveries): void {
+                $open->from($deliveries)
+                    ->whereColumn($deliveries.'.message_id', $messages.'.id')
+                    ->whereIn($deliveries.'.status', [DeliveryStatus::Pending->value, DeliveryStatus::InFlight->value]);
+            });
+
+        if ($tenants !== null) {
+            $query->whereIn('tenant_id', $tenants);
+        }
+
+        if ($excludeTenants !== []) {
+            $query->whereNotIn('tenant_id', $excludeTenants);
+        }
+
+        $rows = $query->limit($limit)->lock('for update skip locked')->get(['id', 'tenant_id'])->all();
+
+        return array_values(array_map(function (object $row): UnsettledMessage {
+            $row = (array) $row;
+
+            return new UnsettledMessage($this->text($row, 'tenant_id'), new MessageId($this->text($row, 'id')));
+        }, $rows));
     }
 
     /**

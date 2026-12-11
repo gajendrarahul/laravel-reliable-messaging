@@ -121,6 +121,7 @@ final class ConfigValidator
             allowInsecureHttp: $this->boolean($config, 'security.allow_insecure_http'),
             allowedPorts: $this->ports($config, 'security.allowed_ports'),
             secretRotationOverlapSeconds: $this->integer($config, 'security.secret_rotation_overlap_seconds', 0),
+            recoveryBatch: $this->integer($config, 'delivery.recovery_batch', 1),
             endpointDisabledDeferSeconds: $this->integer($config, 'delivery.endpoint_disabled_defer_seconds', 1),
             retryInitialDelaySeconds: $this->integer($config, 'retry.initial_delay_seconds', 1),
         );
