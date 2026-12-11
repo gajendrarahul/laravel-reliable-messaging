@@ -9,6 +9,7 @@ use Gajendrarahul\ReliableMessaging\Application\Recording\DbDeliveryPlanner;
 use Gajendrarahul\ReliableMessaging\Application\Recording\DbOutboxRecorder;
 use Gajendrarahul\ReliableMessaging\Application\Recording\RecordingConnection;
 use Gajendrarahul\ReliableMessaging\Contracts\AuditLog;
+use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryPlanner;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\EndpointRepository;
@@ -31,8 +32,12 @@ use Gajendrarahul\ReliableMessaging\Domain\Shared\Clock;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\IdGenerator;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Clock\SystemClock;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Capabilities\CapabilityDetector;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Capabilities\DbServerInfoProvider;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Capabilities\ServerInfoProvider;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Claiming\DbClaimStrategyFactory;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Claiming\MySqlSkipLockedClaimStrategy;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Claiming\PostgresSkipLockedClaimStrategy;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\CurrentDatabaseName;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbHostTransaction;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbTransactionRunner;
@@ -83,6 +88,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
         $this->registerTenancy();
         $this->registerSecurity();
         $this->registerRecording();
+        $this->registerDispatch();
         $this->app->scoped(MessagingManager::class);
     }
 
@@ -242,6 +248,20 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $settings->maxMetadataBytes,
             );
         });
+    }
+
+    /**
+     * What workers need.
+     */
+    private function registerDispatch(): void
+    {
+        // Scoped: they remember which servers and sessions have been checked.
+        $this->app->scoped(DbClaimStrategyFactory::class, static fn (Application $app): DbClaimStrategyFactory => new DbClaimStrategyFactory(
+            $app->make(DatabaseManager::class),
+            $app->make(CapabilityDetector::class),
+            [$app->make(PostgresSkipLockedClaimStrategy::class), $app->make(MySqlSkipLockedClaimStrategy::class)],
+        ));
+        $this->app->bind(ClaimStrategyFactory::class, static fn (Application $app): ClaimStrategyFactory => $app->make(DbClaimStrategyFactory::class));
     }
 
     /** config('app.name'), slugified. */
