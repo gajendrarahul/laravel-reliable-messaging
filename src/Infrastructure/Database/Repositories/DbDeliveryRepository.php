@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories;
 
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
+use Gajendrarahul\ReliableMessaging\Domain\DeadLetter\DeadDelivery;
+use Gajendrarahul\ReliableMessaging\Domain\DeadLetter\DeadLetterCursor;
+use Gajendrarahul\ReliableMessaging\Domain\DeadLetter\DeadLetterFilter;
+use Gajendrarahul\ReliableMessaging\Domain\DeadLetter\DeadLetterView;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\CancelledDelivery;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\CompletionCommand;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\DeferReason;
@@ -12,6 +16,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Delivery\DeliveryStatus;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\PlannedDelivery;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\DeliveryId;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\EndpointId;
+use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\LeaseToken;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\MessageId;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
@@ -19,7 +24,9 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Dialect\SqlDialectFa
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionResolverInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\Expression;
+use Illuminate\Database\Query\JoinClause;
 
 final class DbDeliveryRepository implements DeliveryRepository
 {
@@ -186,6 +193,152 @@ final class DbDeliveryRepository implements DeliveryRepository
         }
 
         return $cancelled;
+    }
+
+    public function findDeadLetters(TenantContext $tenant, DeadLetterFilter $filter, int $limit, ?DeadLetterCursor $after = null): array
+    {
+        $connection = $this->connection($tenant);
+        $dialect = $this->dialects->for($connection);
+        $attempts = $this->tables->attempts();
+
+        $query = $connection->table($this->tables->deliveries().' as d')
+            ->useWritePdo()
+            ->join($this->tables->messages().' as m', 'm.id', '=', 'd.message_id')
+            ->join($this->tables->endpoints().' as e', 'e.id', '=', 'd.endpoint_id')
+            // The attempt that dead-lettered it, for what the receiver said.
+            ->leftJoin($attempts.' as a', static function (JoinClause $join): void {
+                $join->on('a.delivery_id', '=', 'd.id')->on('a.attempt_number', '=', 'd.attempt_count');
+            })
+            ->where('d.tenant_id', $tenant->tenantId)
+            ->where('d.status', DeliveryStatus::DeadLettered->value);
+
+        $conditions = [
+            'd.endpoint_id' => $filter->endpointId?->value,
+            'd.last_failure_class' => $filter->failureClass?->value,
+            'd.last_failure_code' => $filter->failureCode,
+            'd.message_id' => $filter->messageId?->value,
+            'm.event_type' => $filter->eventType,
+            'm.aggregate_type' => $filter->aggregateType,
+            'm.aggregate_id' => $filter->aggregateId,
+        ];
+
+        foreach (array_filter($conditions, static fn (?string $value): bool => $value !== null) as $column => $value) {
+            $query->where($column, $value);
+        }
+
+        if ($filter->since !== null) {
+            $query->where('d.dead_lettered_at', '>=', $dialect->timestamp($filter->since));
+        }
+
+        if ($filter->until !== null) {
+            $query->where('d.dead_lettered_at', '<', $dialect->timestamp($filter->until));
+        }
+
+        if ($after !== null) {
+            $time = $dialect->timestamp($after->deadLetteredAt);
+            $query->where(static function (Builder $later) use ($time, $after): void {
+                $later->where('d.dead_lettered_at', '>', $time)
+                    ->orWhere(static function (Builder $same) use ($time, $after): void {
+                        $same->where('d.dead_lettered_at', $time)->where('d.id', '>', $after->id->value);
+                    });
+            });
+        }
+
+        $rows = $query->orderBy('d.dead_lettered_at')->orderBy('d.id')->limit($limit)->get([
+            'd.id', 'd.message_id', 'd.endpoint_id', 'd.attempt_count', 'd.replay_count', 'd.last_failure_class',
+            'd.last_failure_code', 'd.last_http_status', 'd.dead_lettered_at', 'm.event_type', 'e.name as endpoint_name',
+            'a.error_message', 'a.response_excerpt',
+        ])->all();
+
+        return array_values(array_map(function (object $row): DeadLetterView {
+            $row = (array) $row;
+            $class = $this->nullableText($row, 'last_failure_class');
+
+            return new DeadLetterView(
+                new DeliveryId($this->text($row, 'id')),
+                new MessageId($this->text($row, 'message_id')),
+                $this->text($row, 'event_type'),
+                new EndpointId($this->text($row, 'endpoint_id')),
+                $this->text($row, 'endpoint_name'),
+                $this->integer($row, 'attempt_count'),
+                $this->integer($row, 'replay_count'),
+                $class === null ? null : FailureClass::from($class),
+                $this->nullableText($row, 'last_failure_code'),
+                $this->nullableInteger($row, 'last_http_status'),
+                $this->nullableText($row, 'error_message'),
+                $this->nullableText($row, 'response_excerpt'),
+                $this->time($row, 'dead_lettered_at'),
+            );
+        }, $rows));
+    }
+
+    public function lockDeadLetters(TenantContext $tenant, array $ids): array
+    {
+        $rows = $this->connection($tenant)->table($this->tables->deliveries())
+            ->useWritePdo()
+            ->whereIn('id', array_map(static fn (DeliveryId $id): string => $id->value, $ids))
+            ->where('tenant_id', $tenant->tenantId)
+            ->where('status', DeliveryStatus::DeadLettered->value)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get(['id', 'message_id', 'endpoint_id', 'last_failure_code'])
+            ->all();
+
+        return array_values(array_map(function (object $row): DeadDelivery {
+            $row = (array) $row;
+
+            return new DeadDelivery(
+                new DeliveryId($this->text($row, 'id')),
+                new MessageId($this->text($row, 'message_id')),
+                new EndpointId($this->text($row, 'endpoint_id')),
+                $this->nullableText($row, 'last_failure_code'),
+            );
+        }, $rows));
+    }
+
+    public function replay(TenantContext $tenant, DeliveryId $id, int $attemptBudget, int $delaySeconds): bool
+    {
+        $connection = $this->connection($tenant);
+        $dialect = $this->dialects->for($connection);
+        $now = $dialect->dbNow();
+        $table = $connection->getTablePrefix().$this->tables->deliveries();
+
+        return $connection->update(
+            "UPDATE {$table} SET status = 'pending', available_at = {$dialect->addSeconds($now)},"
+                .' max_attempts = attempt_count + ?, replay_count = replay_count + 1, dead_lettered_at = NULL,'
+                ." claimed_at = NULL, attempt_started_at = NULL, updated_at = {$now}"
+                ." WHERE id = ? AND tenant_id = ? AND status = 'dead_lettered'",
+            [$delaySeconds, $attemptBudget, $id->value, $tenant->tenantId],
+        ) === 1;
+    }
+
+    public function discard(TenantContext $tenant, DeliveryId $id): bool
+    {
+        $connection = $this->connection($tenant);
+        $now = new Expression($this->dialects->for($connection)->dbNow());
+
+        return $connection->table($this->tables->deliveries())
+            ->where('id', $id->value)
+            ->where('tenant_id', $tenant->tenantId)
+            ->where('status', DeliveryStatus::DeadLettered->value)
+            ->update([
+                'status' => DeliveryStatus::Cancelled->value,
+                'cancelled_at' => $now,
+                'updated_at' => $now,
+            ]) === 1;
+    }
+
+    public function tenantsWithDeadLetters(TenantContext $scope): array
+    {
+        $tenants = $this->connection($scope)->table($this->tables->deliveries())
+            ->useWritePdo()
+            ->where('status', DeliveryStatus::DeadLettered->value)
+            ->distinct()
+            ->orderBy('tenant_id')
+            ->pluck('tenant_id')
+            ->all();
+
+        return array_values(array_filter($tenants, is_string(...)));
     }
 
     private function connection(TenantContext $tenant): Connection

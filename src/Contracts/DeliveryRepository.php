@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Gajendrarahul\ReliableMessaging\Contracts;
 
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantAwareRepository;
+use Gajendrarahul\ReliableMessaging\Domain\DeadLetter\DeadDelivery;
+use Gajendrarahul\ReliableMessaging\Domain\DeadLetter\DeadLetterCursor;
+use Gajendrarahul\ReliableMessaging\Domain\DeadLetter\DeadLetterFilter;
+use Gajendrarahul\ReliableMessaging\Domain\DeadLetter\DeadLetterView;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\CancelledDelivery;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\CompletionCommand;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\DeferReason;
@@ -66,4 +70,45 @@ interface DeliveryRepository extends TenantAwareRepository
      * @return list<CancelledDelivery>
      */
     public function cancelPendingForEndpoint(TenantContext $tenant, EndpointId $endpoint): array;
+
+    /**
+     * Dead letters that match, ordered by when they were dead-lettered, oldest
+     * first.
+     *
+     * @param  DeadLetterCursor|null  $after  only those that come after this one
+     * @return list<DeadLetterView>
+     */
+    public function findDeadLetters(TenantContext $tenant, DeadLetterFilter $filter, int $limit, ?DeadLetterCursor $after = null): array;
+
+    /**
+     * Locks those of the given deliveries that are still dead-lettered, in id
+     * order, until the transaction ends.
+     *
+     * @param  list<DeliveryId>  $ids
+     * @return list<DeadDelivery>
+     */
+    public function lockDeadLetters(TenantContext $tenant, array $ids): array;
+
+    /**
+     * Puts a dead letter back in the queue with room for $attemptBudget more
+     * attempts. Its history and attempt count stay.
+     *
+     * @return bool false when it is no longer dead-lettered
+     */
+    public function replay(TenantContext $tenant, DeliveryId $id, int $attemptBudget, int $delaySeconds): bool;
+
+    /**
+     * Cancels a dead letter for good.
+     *
+     * @return bool false when it is no longer dead-lettered
+     */
+    public function discard(TenantContext $tenant, DeliveryId $id): bool;
+
+    /**
+     * Every tenant in this database that has dead letters. The tenant context
+     * only chooses the connection.
+     *
+     * @return list<string>
+     */
+    public function tenantsWithDeadLetters(TenantContext $scope): array;
 }

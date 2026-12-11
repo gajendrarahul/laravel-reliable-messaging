@@ -4,21 +4,26 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Tests\Support;
 
+use Gajendrarahul\ReliableMessaging\Application\DeadLetters\DeadLetterManager;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\LeaseRecovery;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\OutboxWorker;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\RecoveryRequest;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\StopSignal;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\WorkerOptions;
 use Gajendrarahul\ReliableMessaging\Contracts\AttemptRepository;
+use Gajendrarahul\ReliableMessaging\Contracts\AuditLog;
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
 use Gajendrarahul\ReliableMessaging\Contracts\DestinationGuard;
 use Gajendrarahul\ReliableMessaging\Contracts\DnsResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\TransportDriver;
 use Gajendrarahul\ReliableMessaging\Contracts\WorkerDatabase;
+use Gajendrarahul\ReliableMessaging\Domain\Audit\AuditEntry;
+use Gajendrarahul\ReliableMessaging\Domain\DeadLetter\DeadLetterFilter;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\AttemptRecord;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimTarget;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\LeasedDelivery;
+use Gajendrarahul\ReliableMessaging\Domain\Shared\DeliveryId;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportResult;
@@ -40,6 +45,7 @@ use Illuminate\Database\Connection;
  *           the transaction that stores the result
  * - http    path of a certificate authority: send over real HTTP, and die as
  *           soon as the receiver has accepted the request
+ * - dieAtAudit   replay: killed while writing this audit entry
  */
 final class DispatchRoles
 {
@@ -105,6 +111,11 @@ final class DispatchRoles
                 public function record(TenantContext $tenant, AttemptRecord $attempt): void
                 {
                     posix_kill((int) getmypid(), SIGKILL);
+                }
+
+                public function history(TenantContext $tenant, DeliveryId $delivery): array
+                {
+                    return [];
                 }
             });
         }
@@ -189,6 +200,39 @@ final class DispatchRoles
         }
 
         return ['recovered' => $recovered];
+    }
+
+    /**
+     * Replays every dead letter.
+     *
+     * @return array{replayed: list<string>}
+     */
+    public function replay(): array
+    {
+        $die = $this->integer('dieAtAudit', 0);
+
+        if ($die > 0) {
+            $this->app->instance(AuditLog::class, new class($this->app->make(AuditLog::class), $die) implements AuditLog
+            {
+                private int $written = 0;
+
+                public function __construct(private readonly AuditLog $log, private readonly int $dieAt) {}
+
+                public function record(TenantContext $tenant, AuditEntry $entry): void
+                {
+                    if (++$this->written === $this->dieAt) {
+                        posix_kill((int) getmypid(), SIGKILL);
+                    }
+
+                    $this->log->record($tenant, $entry);
+                }
+            });
+        }
+
+        $result = $this->app->make(DeadLetterManager::class)
+            ->replayOutbound($this->tenant(), new DeadLetterFilter, 'process-'.getmypid(), 'race');
+
+        return ['replayed' => array_map(static fn (DeliveryId $id): string => $id->value, $result->replayed)];
     }
 
     private function transport(): FakeTransport

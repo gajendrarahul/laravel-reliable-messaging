@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Laravel;
 
+use Gajendrarahul\ReliableMessaging\Application\DeadLetters\DeadLetterManager;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\LeaseRecovery;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\OutboxWorker;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\RecoveryRunner;
@@ -409,6 +410,18 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $logger,
             );
         });
+
+        $this->app->bind(DeadLetterManager::class, static fn (Application $app): DeadLetterManager => new DeadLetterManager(
+            $app->make(TransactionRunner::class),
+            $app->make(RecordingConnection::class),
+            $app->make(DeliveryRepository::class),
+            $app->make(AttemptRepository::class),
+            $app->make(MessageRepository::class),
+            $app->make(EndpointRepository::class),
+            $app->make(AuditLog::class),
+            $app->make(Clock::class),
+            $app->make(Settings::class)->maxAttempts,
+        ));
 
         $this->app->bind(LeaseRecovery::class, static fn (Application $app): LeaseRecovery => new LeaseRecovery(
             $app->make(TransactionRunner::class),

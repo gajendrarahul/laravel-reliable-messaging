@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories;
 
 use Gajendrarahul\ReliableMessaging\Contracts\AttemptRepository;
+use Gajendrarahul\ReliableMessaging\Domain\DeadLetter\AttemptView;
+use Gajendrarahul\ReliableMessaging\Domain\Delivery\AttemptOutcome;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\AttemptRecord;
+use Gajendrarahul\ReliableMessaging\Domain\Shared\DeliveryId;
+use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\IdGenerator;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
@@ -14,6 +18,8 @@ use Illuminate\Database\ConnectionResolverInterface;
 
 final class DbAttemptRepository implements AttemptRepository
 {
+    use ReadsRows;
+
     private const MAX_ERROR_MESSAGE = 1000;
 
     public function __construct(
@@ -54,6 +60,36 @@ final class DbAttemptRepository implements AttemptRepository
                 .", (SELECT available_at FROM {$deliveries} WHERE id = ? AND status = 'pending'))",
             [...array_values($values), $attempt->deliveryId->value, $attempt->deliveryId->value],
         );
+    }
+
+    public function history(TenantContext $tenant, DeliveryId $delivery): array
+    {
+        $rows = $this->connection($tenant)->table($this->tables->attempts())
+            ->useWritePdo()
+            ->where('delivery_id', $delivery->value)
+            ->where('tenant_id', $tenant->tenantId)
+            ->orderBy('attempt_number')
+            ->get()
+            ->all();
+
+        return array_values(array_map(function (object $row): AttemptView {
+            $row = (array) $row;
+            $class = $this->nullableText($row, 'failure_class');
+
+            return new AttemptView(
+                $this->integer($row, 'attempt_number'),
+                AttemptOutcome::from($this->text($row, 'outcome')),
+                $class === null ? null : FailureClass::from($class),
+                $this->nullableText($row, 'failure_code'),
+                $this->nullableInteger($row, 'http_status'),
+                $this->nullableInteger($row, 'duration_ms'),
+                $this->nullableInteger($row, 'retry_after_seconds'),
+                $this->nullableText($row, 'error_message'),
+                $this->nullableText($row, 'response_excerpt'),
+                $this->text($row, 'worker_id'),
+                $this->time($row, 'attempted_at'),
+            );
+        }, $rows));
     }
 
     private function connection(TenantContext $tenant): Connection

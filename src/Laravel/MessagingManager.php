@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Laravel;
 
+use Gajendrarahul\ReliableMessaging\Application\DeadLetters\DeadLetterManager;
 use Gajendrarahul\ReliableMessaging\Application\Endpoints\EndpointManager;
 use Gajendrarahul\ReliableMessaging\Application\Recording\RecordingConnection;
 use Gajendrarahul\ReliableMessaging\Contracts\OutboxableEvent;
@@ -40,6 +41,12 @@ final class MessagingManager
     public function endpoints(): EndpointManager
     {
         return $this->app->make(EndpointManager::class);
+    }
+
+    /** Look at deliveries that were given up on, and replay or discard them. */
+    public function deadLetters(): DeadLetterManager
+    {
+        return $this->app->make(DeadLetterManager::class);
     }
 
     /**
