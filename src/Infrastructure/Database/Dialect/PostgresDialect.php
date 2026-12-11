@@ -37,9 +37,26 @@ final class PostgresDialect implements SqlDialect
         return $statements;
     }
 
-    public function upsertIgnore(string $table, array $columns, array $conflictColumns, ?string $conflictPredicate = null): string
+    public function timestamp(\DateTimeImmutable $time): string
     {
-        return $this->insert($table, $columns)
+        // The offset stops the session time zone from reinterpreting the value.
+        return $time->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.uP');
+    }
+
+    public function returningClause(string $column): string
+    {
+        return 'RETURNING '.$column;
+    }
+
+    public function needsLockingReadForLatestRow(): bool
+    {
+        // Host transactions default to READ COMMITTED.
+        return false;
+    }
+
+    public function upsertIgnore(string $table, array $columns, array $conflictColumns, ?string $conflictPredicate = null, array $expressions = []): string
+    {
+        return $this->insert($table, $columns, $expressions)
             .' ON CONFLICT ('.implode(', ', $conflictColumns).')'
             .($conflictPredicate === null ? '' : ' WHERE '.$conflictPredicate)
             .' DO NOTHING';
@@ -59,11 +76,13 @@ final class PostgresDialect implements SqlDialect
 
     /**
      * @param  non-empty-list<string>  $columns
+     * @param  array<string, string>  $expressions
      */
-    private function insert(string $table, array $columns): string
+    private function insert(string $table, array $columns, array $expressions = []): string
     {
-        $placeholders = implode(', ', array_fill(0, count($columns), '?'));
+        $values = [...array_fill(0, count($columns), '?'), ...array_values($expressions)];
+        $names = [...$columns, ...array_keys($expressions)];
 
-        return "INSERT INTO {$table} (".implode(', ', $columns).") VALUES ({$placeholders})";
+        return "INSERT INTO {$table} (".implode(', ', $names).') VALUES ('.implode(', ', $values).')';
     }
 }

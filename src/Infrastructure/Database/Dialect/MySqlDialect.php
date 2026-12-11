@@ -35,16 +35,33 @@ final class MySqlDialect implements SqlDialect
         return [];
     }
 
+    public function timestamp(\DateTimeImmutable $time): string
+    {
+        // No offset: MySQL would convert the value into the session time zone.
+        return $time->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
+    }
+
+    public function returningClause(string $column): ?string
+    {
+        return null;
+    }
+
+    public function needsLockingReadForLatestRow(): bool
+    {
+        // Under REPEATABLE READ, MySQL's default, a plain SELECT reads an older snapshot.
+        return true;
+    }
+
     /**
      * ON DUPLICATE KEY, never INSERT IGNORE, which hides unrelated errors.
      * MySQL applies it to every unique key, so $conflictColumns only picks the
      * no-op assignment.
      */
-    public function upsertIgnore(string $table, array $columns, array $conflictColumns, ?string $conflictPredicate = null): string
+    public function upsertIgnore(string $table, array $columns, array $conflictColumns, ?string $conflictPredicate = null, array $expressions = []): string
     {
         $noop = $columns[0];
 
-        return $this->insert($table, $columns)." ON DUPLICATE KEY UPDATE {$noop} = {$noop}";
+        return $this->insert($table, $columns, $expressions)." ON DUPLICATE KEY UPDATE {$noop} = {$noop}";
     }
 
     public function upsertIncrement(string $table, array $columns, array $conflictColumns, string $counterColumn, array $touchColumns = []): string
@@ -60,11 +77,13 @@ final class MySqlDialect implements SqlDialect
 
     /**
      * @param  non-empty-list<string>  $columns
+     * @param  array<string, string>  $expressions
      */
-    private function insert(string $table, array $columns): string
+    private function insert(string $table, array $columns, array $expressions = []): string
     {
-        $placeholders = implode(', ', array_fill(0, count($columns), '?'));
+        $values = [...array_fill(0, count($columns), '?'), ...array_values($expressions)];
+        $names = [...$columns, ...array_keys($expressions)];
 
-        return "INSERT INTO {$table} (".implode(', ', $columns).") VALUES ({$placeholders})";
+        return "INSERT INTO {$table} (".implode(', ', $names).') VALUES ('.implode(', ', $values).')';
     }
 }

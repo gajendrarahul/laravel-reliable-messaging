@@ -29,6 +29,9 @@ interface SqlDialect
      */
     public function lockTimeoutStatements(int $lockTimeoutSeconds, ?int $statementTimeoutSeconds): array;
 
+    /** A value to bind to a timestamp column, as UTC whatever the session time zone is. */
+    public function timestamp(\DateTimeImmutable $time): string;
+
     /**
      * An INSERT with one "?" per column that does nothing on a unique conflict
      * and raises no error.
@@ -36,8 +39,15 @@ interface SqlDialect
      * @param  non-empty-list<string>  $columns
      * @param  non-empty-list<string>  $conflictColumns
      * @param  string|null  $conflictPredicate  the partial index predicate (PostgreSQL only)
+     * @param  array<string, string>  $expressions  further columns set to an SQL expression
      */
-    public function upsertIgnore(string $table, array $columns, array $conflictColumns, ?string $conflictPredicate = null): string;
+    public function upsertIgnore(string $table, array $columns, array $conflictColumns, ?string $conflictPredicate = null, array $expressions = []): string;
+
+    /** The clause that makes an insert return $column, or null when the engine has none. */
+    public function returningClause(string $column): ?string;
+
+    /** True when a plain SELECT may miss a row another transaction has already committed. */
+    public function needsLockingReadForLatestRow(): bool;
 
     /**
      * An INSERT with one "?" per column that, on a unique conflict, adds one to
