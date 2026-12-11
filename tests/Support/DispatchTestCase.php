@@ -4,26 +4,51 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Tests\Support;
 
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryPipeline;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryReport;
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
+use Gajendrarahul\ReliableMessaging\Contracts\EventPublisher;
+use Gajendrarahul\ReliableMessaging\Contracts\TransportDriver;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimBatch;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimTarget;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\LeasedDelivery;
+use Gajendrarahul\ReliableMessaging\Testing\FakeTransport;
 use Illuminate\Database\Connection;
+use Psr\Log\LoggerInterface;
 use Ramsey\Uuid\Uuid;
 
 /**
- * A migrated database, for tests that claim deliveries.
+ * A migrated database with a fake transport, for tests that claim and deliver.
  * Time is moved by rewriting rows, because LRM compares database time.
  */
 abstract class DispatchTestCase extends EndpointTestCase
 {
     protected const LONG_AGO = '2000-01-01 00:00:00';
 
+    protected FakeTransport $transport;
+
+    protected RecordingEventPublisher $events;
+
+    protected RecordingLogger $logger;
+
     protected function dispatchDatabase(string $server): Connection
     {
-        return $this->recordingDatabase($server);
+        $db = $this->recordingDatabase($server);
+        $this->useFakes();
+
+        return $db;
+    }
+
+    protected function useFakes(): void
+    {
+        $this->transport = new FakeTransport;
+        $this->events = new RecordingEventPublisher;
+        $this->logger = new RecordingLogger;
+        $this->application()->instance(TransportDriver::class, $this->transport);
+        $this->application()->instance(EventPublisher::class, $this->events);
+        $this->application()->instance(LoggerInterface::class, $this->logger);
     }
 
     /**
@@ -113,6 +138,11 @@ abstract class DispatchTestCase extends EndpointTestCase
         return $this->application()->make(DeliveryRepository::class);
     }
 
+    protected function deliver(LeasedDelivery $delivery, string $worker = 'worker-a'): DeliveryReport
+    {
+        return $this->application()->make(DeliveryPipeline::class)->process($this->tenant($delivery->tenantId), $delivery, $worker);
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -135,6 +165,11 @@ abstract class DispatchTestCase extends EndpointTestCase
     protected function delivery(Connection $db, string $id): array
     {
         return $this->row($db, 'outbox_deliveries', $id);
+    }
+
+    protected function messageStatusOf(Connection $db, string $delivery): mixed
+    {
+        return $this->row($db, 'outbox_messages', $this->text($this->delivery($db, $delivery)['message_id']))['status'];
     }
 
     /**
@@ -178,5 +213,24 @@ abstract class DispatchTestCase extends EndpointTestCase
         self::assertIsScalar($value);
 
         return (string) $value;
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param  class-string<T>  $class
+     * @return list<T> the published events of one type
+     */
+    protected function published(string $class): array
+    {
+        $found = [];
+
+        foreach ($this->events->published as $event) {
+            if ($event instanceof $class) {
+                $found[] = $event;
+            }
+        }
+
+        return $found;
     }
 }

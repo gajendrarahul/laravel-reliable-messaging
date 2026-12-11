@@ -5,9 +5,18 @@ declare(strict_types=1);
 namespace Gajendrarahul\ReliableMessaging\Laravel;
 
 use Gajendrarahul\ReliableMessaging\Application\Endpoints\EndpointManager;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\AttemptCompletion;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryPipeline;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\EffectiveTimeouts;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\BeginAttempt;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Complete;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\EndpointGate;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\LoadDeliveryContext;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Send;
 use Gajendrarahul\ReliableMessaging\Application\Recording\DbDeliveryPlanner;
 use Gajendrarahul\ReliableMessaging\Application\Recording\DbOutboxRecorder;
 use Gajendrarahul\ReliableMessaging\Application\Recording\RecordingConnection;
+use Gajendrarahul\ReliableMessaging\Application\Retry\BoundedRetryPolicy;
 use Gajendrarahul\ReliableMessaging\Application\Retry\FixedDelayRetryPolicy;
 use Gajendrarahul\ReliableMessaging\Contracts\AttemptRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\AuditLog;
@@ -27,7 +36,9 @@ use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantConnectionResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantContextResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantDatabaseManager;
 use Gajendrarahul\ReliableMessaging\Contracts\TransactionRunner;
+use Gajendrarahul\ReliableMessaging\Contracts\TransportDriver;
 use Gajendrarahul\ReliableMessaging\Contracts\WakeupNotifier;
+use Gajendrarahul\ReliableMessaging\Contracts\WorkerDatabase;
 use Gajendrarahul\ReliableMessaging\Domain\Endpoint\EndpointPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageContextStack;
 use Gajendrarahul\ReliableMessaging\Domain\Message\PayloadPolicy;
@@ -44,6 +55,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Claiming\PostgresSki
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\CurrentDatabaseName;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbHostTransaction;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbTransactionRunner;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbWorkerDatabase;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Dialect\SqlDialectFactory;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbAttemptRepository;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbAuditLog;
@@ -272,6 +284,55 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             [$app->make(PostgresSkipLockedClaimStrategy::class), $app->make(MySqlSkipLockedClaimStrategy::class)],
         ));
         $this->app->bind(ClaimStrategyFactory::class, static fn (Application $app): ClaimStrategyFactory => $app->make(DbClaimStrategyFactory::class));
+
+        $this->app->scoped(WorkerDatabase::class, static fn (Application $app): WorkerDatabase => new DbWorkerDatabase(
+            $app->make(DatabaseManager::class),
+            $app->make(DbClaimStrategyFactory::class),
+            $app->make(Settings::class)->mysqlLockWaitTimeout,
+        ));
+
+        $this->app->bind(DeliveryPipeline::class, static function (Application $app): DeliveryPipeline {
+            $settings = $app->make(Settings::class);
+            $logger = $app->make(LoggerInterface::class);
+            $completion = new AttemptCompletion(
+                $app->make(TransactionRunner::class),
+                $app->make(DeliveryRepository::class),
+                $app->make(AttemptRepository::class),
+                $app->make(MessageRepository::class),
+                new BoundedRetryPolicy($app->make(RetryPolicy::class)),
+                $app->make(EventPublisher::class),
+                $app->make(Clock::class),
+                $logger,
+            );
+
+            return new DeliveryPipeline(
+                new LoadDeliveryContext($app->make(MessageRepository::class), $app->make(EndpointRepository::class)),
+                new EndpointGate(
+                    $app->make(TransactionRunner::class),
+                    $app->make(DeliveryRepository::class),
+                    $app->make(MessageRepository::class),
+                    $app->make(Clock::class),
+                    $logger,
+                    $settings->endpointDisabledDeferSeconds,
+                ),
+                new BeginAttempt($app->make(DeliveryRepository::class), $settings->leaseSeconds),
+                new Send(
+                    $app->make(TransportDriver::class),
+                    $app->make(MessageSerializer::class),
+                    new EffectiveTimeouts(
+                        $settings->httpConnectTimeoutSeconds,
+                        $settings->httpTimeoutSeconds,
+                        $settings->leaseSeconds,
+                        $settings->leaseSafetyMargin,
+                        $logger,
+                    ),
+                ),
+                new Complete($completion),
+                $completion,
+                $app->make(WorkerDatabase::class),
+                $logger,
+            );
+        });
     }
 
     /** config('app.name'), slugified. */

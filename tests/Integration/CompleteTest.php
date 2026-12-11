@@ -1,0 +1,113 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Gajendrarahul\ReliableMessaging\Tests\Integration;
+
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryResult;
+use Gajendrarahul\ReliableMessaging\Domain\Delivery\CompletionCommand;
+use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportResult;
+use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportResultKind;
+use Gajendrarahul\ReliableMessaging\Tests\Support\DispatchTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+final class CompleteTest extends DispatchTestCase
+{
+    #[DataProvider('engines')]
+    public function test_a_success_marks_the_delivery_and_records_the_attempt(string $server): void
+    {
+        $db = $this->dispatchDatabase($server);
+        [$id] = $this->pending($db);
+        $this->transport->willReturn(TransportResult::response(202, 41));
+
+        $report = $this->deliver($this->claimOne(), 'host:1:abcd');
+
+        self::assertSame(DeliveryResult::Delivered, $report->result);
+        $row = $this->delivery($db, $id);
+        self::assertSame('delivered', $row['status']);
+        self::assertNotNull($row['delivered_at']);
+        self::assertSame([null, null, null], [$row['lease_token'], $row['lease_expires_at'], $row['leased_by']]);
+        self::assertEquals(202, $row['last_http_status']);
+        self::assertNull($row['last_failure_class']);
+
+        $attempts = $this->attempts($db, $id);
+        self::assertCount(1, $attempts);
+        self::assertEquals(1, $attempts[0]['attempt_number']);
+        self::assertSame('delivered', $attempts[0]['outcome']);
+        self::assertSame('host:1:abcd', $attempts[0]['worker_id']);
+        self::assertEquals(202, $attempts[0]['http_status']);
+        self::assertEquals(41, $attempts[0]['duration_ms']);
+        self::assertSame($row['attempt_started_at'], $attempts[0]['started_at']);
+        self::assertNull($attempts[0]['next_available_at']);
+        self::assertSame('completed', $this->messageStatusOf($db, $id));
+    }
+
+    #[DataProvider('engines')]
+    public function test_a_failure_with_attempts_left_is_scheduled_again(string $server): void
+    {
+        $db = $this->dispatchDatabase($server);
+        [$id] = $this->pending($db);
+        $this->transport->willReturn(TransportResult::response(503));
+
+        self::assertSame(DeliveryResult::Retry, $this->deliver($this->claimOne())->result);
+
+        $row = $this->delivery($db, $id);
+        self::assertSame('pending', $row['status']);
+        self::assertSame(['transient', 'http_503'], [$row['last_failure_class'], $row['last_failure_code']]);
+        self::assertSame(5.0, round($this->seconds($row['available_at']) - $this->seconds($row['updated_at'])));
+        $attempt = $this->attempts($db, $id)[0];
+        self::assertSame('transient_failure', $attempt['outcome']);
+        self::assertSame($row['available_at'], $attempt['next_available_at']);
+        self::assertSame('pending', $this->messageStatusOf($db, $id));
+    }
+
+    #[DataProvider('engines')]
+    public function test_the_last_failed_attempt_dead_letters_the_delivery(string $server): void
+    {
+        $db = $this->dispatchDatabase($server);
+        [$id] = $this->pending($db, 1, ['max_attempts' => 2]);
+        $this->transport->willReturn(TransportResult::failed(TransportResultKind::Timeout), TransportResult::failed(TransportResultKind::Timeout));
+
+        self::assertSame(DeliveryResult::Retry, $this->deliver($this->claimOne())->result);
+        $this->makeDue($db, $id);
+        self::assertSame(DeliveryResult::Dead, $this->deliver($this->claimOne())->result);
+
+        $row = $this->delivery($db, $id);
+        self::assertSame('dead_lettered', $row['status']);
+        self::assertNotNull($row['dead_lettered_at']);
+        self::assertSame('timeout', $row['last_failure_code']);
+        self::assertEquals([1, 2], array_column($this->attempts($db, $id), 'attempt_number'));
+        self::assertSame('dead_lettered', $this->messageStatusOf($db, $id));
+    }
+
+    #[DataProvider('engines')]
+    public function test_a_delivery_cannot_be_completed_before_its_attempt_begins(string $server): void
+    {
+        $db = $this->dispatchDatabase($server);
+        [$id] = $this->pending($db);
+        $delivery = $this->claimOne();
+
+        self::assertFalse($this->deliveries()->complete($this->tenant(), CompletionCommand::delivered($delivery->id, $delivery->lease, 200)));
+
+        self::assertSame('in_flight', $this->delivery($db, $id)['status']);
+    }
+
+    #[DataProvider('engines')]
+    public function test_the_request_carries_the_envelope_and_its_identifiers(string $server): void
+    {
+        $db = $this->dispatchDatabase($server);
+        [$id] = $this->pending($db);
+        $message = $this->text($this->delivery($db, $id)['message_id']);
+
+        $this->deliver($this->claimOne());
+
+        $request = $this->transport->requests()[0];
+        self::assertSame('https://example.test/hook', $request->url);
+        self::assertSame($message, $request->headers['webhook-id']);
+        self::assertSame($id, $request->headers['webhook-delivery-id']);
+        self::assertSame('1', $request->headers['webhook-attempt']);
+        self::assertSame('order.placed', $request->headers['webhook-event-type']);
+        self::assertStringContainsString('"id":"'.$message.'"', $request->body);
+        self::assertSame([5, 15], [$request->connectTimeoutSeconds, $request->timeoutSeconds]);
+    }
+}

@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Gajendrarahul\ReliableMessaging\Application\Pipeline;
+
+use Gajendrarahul\ReliableMessaging\Contracts\AttemptRepository;
+use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
+use Gajendrarahul\ReliableMessaging\Contracts\EventPublisher;
+use Gajendrarahul\ReliableMessaging\Contracts\MessageRepository;
+use Gajendrarahul\ReliableMessaging\Contracts\RetryPolicy;
+use Gajendrarahul\ReliableMessaging\Contracts\TransactionRunner;
+use Gajendrarahul\ReliableMessaging\Domain\Delivery\AttemptOutcome;
+use Gajendrarahul\ReliableMessaging\Domain\Delivery\AttemptRecord;
+use Gajendrarahul\ReliableMessaging\Domain\Delivery\CompletionCommand;
+use Gajendrarahul\ReliableMessaging\Domain\Delivery\DeliveryStatus;
+use Gajendrarahul\ReliableMessaging\Domain\Retry\RetryContext;
+use Gajendrarahul\ReliableMessaging\Domain\Shared\Clock;
+use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
+use Gajendrarahul\ReliableMessaging\Events\Outbox\StaleLeaseResultDiscarded;
+use Psr\Log\LoggerInterface;
+
+/**
+ * Stores how an attempt ended, in one transaction and in the global lock order:
+ * delivery, then attempt, then message (T4).
+ */
+final class AttemptCompletion
+{
+    public function __construct(
+        private readonly TransactionRunner $transactions,
+        private readonly DeliveryRepository $deliveries,
+        private readonly AttemptRepository $attempts,
+        private readonly MessageRepository $messages,
+        private readonly RetryPolicy $retries,
+        private readonly EventPublisher $events,
+        private readonly Clock $clock,
+        private readonly LoggerInterface $logger,
+    ) {}
+
+    public function succeeded(DeliveryState $state): DeliveryResult
+    {
+        $result = $state->result();
+
+        return $this->store(
+            $state,
+            CompletionCommand::delivered($state->delivery->id, $state->delivery->lease, $result->httpStatus),
+            $this->attempt($state, AttemptOutcome::Delivered),
+        );
+    }
+
+    /** Retries or dead-letters, as the retry policy decides. */
+    public function failed(DeliveryState $state, FailureClass $class, string $code, ?string $errorMessage = null): DeliveryResult
+    {
+        $delivery = $state->delivery;
+        $httpStatus = $state->result?->httpStatus;
+        $decision = $this->retries->decide(new RetryContext($state->attempt(), $delivery->maxAttempts, $class));
+
+        $command = $decision->delaySeconds === null
+            ? CompletionCommand::deadLetter($delivery->id, $delivery->lease, $class, $code, $httpStatus)
+            : CompletionCommand::retry($delivery->id, $delivery->lease, $decision->delaySeconds, $class, $code, $httpStatus);
+
+        return $this->store($state, $command, $this->attempt($state, AttemptOutcome::failure($class), $class, $code, $errorMessage));
+    }
+
+    private function attempt(
+        DeliveryState $state,
+        AttemptOutcome $outcome,
+        ?FailureClass $class = null,
+        ?string $code = null,
+        ?string $errorMessage = null,
+    ): AttemptRecord {
+        return new AttemptRecord(
+            deliveryId: $state->delivery->id,
+            attemptNumber: $state->attempt(),
+            outcome: $outcome,
+            workerId: $state->workerId,
+            endpointConfigVersion: $state->endpoint->configVersion ?? $state->delivery->endpointConfigVersion,
+            failureClass: $class,
+            failureCode: $code,
+            httpStatus: $state->result?->httpStatus,
+            durationMs: $state->result?->durationMs,
+            errorMessage: $errorMessage,
+        );
+    }
+
+    private function store(DeliveryState $state, CompletionCommand $command, AttemptRecord $attempt): DeliveryResult
+    {
+        $stored = $this->transactions->run($state->tenant, function () use ($state, $command, $attempt): bool {
+            // A lost lease means writing nothing at all.
+            if (! $this->deliveries->complete($state->tenant, $command)) {
+                return false;
+            }
+
+            $this->attempts->record($state->tenant, $attempt);
+            $this->messages->settle($state->tenant, $state->delivery->messageId);
+
+            return true;
+        });
+
+        $context = [
+            'tenant_id' => $state->tenant->tenantId,
+            'message_id' => $state->delivery->messageId->value,
+            'delivery_id' => $state->delivery->id->value,
+            'endpoint_id' => $state->delivery->endpointId->value,
+            'attempt' => $attempt->attemptNumber,
+            'worker_id' => $state->workerId,
+            'http_status' => $attempt->httpStatus,
+            'failure_class' => $attempt->failureClass?->value,
+            'failure_code' => $attempt->failureCode,
+        ];
+
+        if (! $stored) {
+            $this->logger->warning('messaging.delivery.stale_result_discarded', $context + ['outcome' => $attempt->outcome->value]);
+            $this->events->publish(new StaleLeaseResultDiscarded(
+                $state->tenant->tenantId,
+                $state->message?->correlationId,
+                $this->clock->now(),
+                $state->workerId,
+                $state->delivery->messageId->value,
+                $state->delivery->id->value,
+                $state->delivery->endpointId->value,
+                $attempt->attemptNumber,
+                $attempt->outcome->value,
+            ));
+
+            return DeliveryResult::Stale;
+        }
+
+        if ($command->status === DeliveryStatus::Delivered) {
+            $this->logger->debug('messaging.delivery.succeeded', $context);
+
+            return DeliveryResult::Delivered;
+        }
+
+        $this->logger->log($attempt->failureClass === FailureClass::Transient ? 'warning' : 'error', 'messaging.delivery.failed', $context);
+
+        if ($command->status === DeliveryStatus::DeadLettered) {
+            $this->logger->warning('messaging.delivery.dead_lettered', $context);
+
+            return DeliveryResult::Dead;
+        }
+
+        return DeliveryResult::Retry;
+    }
+}

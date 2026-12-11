@@ -9,10 +9,10 @@ final readonly class DeliveryCancelled
 {
     public ?string $correlationId;
 
-    public ?string $workerId;
-
     /**
      * @param  string  $reason  why it was cancelled, for example "endpoint_archived"
+     * @param  string  $actor  who or what cancelled it
+     * @param  string|null  $workerId  set when a worker cancelled it at send time
      */
     public function __construct(
         public string $tenantId,
@@ -22,8 +22,8 @@ final readonly class DeliveryCancelled
         public string $endpointId,
         public string $reason,
         public string $actor,
+        public ?string $workerId = null,
     ) {
         $this->correlationId = null;
-        $this->workerId = null;
     }
 }
