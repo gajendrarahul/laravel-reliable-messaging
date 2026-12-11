@@ -13,6 +13,8 @@ use Gajendrarahul\ReliableMessaging\Contracts\HostTransaction;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageSerializer;
 use Gajendrarahul\ReliableMessaging\Contracts\OutboxRecorder;
+use Gajendrarahul\ReliableMessaging\Contracts\SecretCipher;
+use Gajendrarahul\ReliableMessaging\Contracts\SecretGenerator;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantConnectionResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantContextResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantDatabaseManager;
@@ -33,6 +35,8 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Dialect\SqlDialectFa
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbMessageRepository;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Id\RamseyIdGenerator;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Security\LaravelSecretCipher;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Security\SecretGenerator as RandomSecretGenerator;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Serialization\JsonMessageSerializer;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\ConfigTenantConnectionResolver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\ConnectionIdentityCheck;
@@ -41,6 +45,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\SingleTenantResolver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\TenantScope;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Wakeup\NullWakeupNotifier;
 use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\DatabaseTransactionsManager;
@@ -68,6 +73,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
 
         $this->registerDatabase();
         $this->registerTenancy();
+        $this->registerSecurity();
         $this->registerRecording();
         $this->app->scoped(MessagingManager::class);
     }
@@ -135,6 +141,14 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $settings->pgsqlStatementTimeout,
             );
         });
+    }
+
+    private function registerSecurity(): void
+    {
+        $this->app->bind(SecretCipher::class, static fn (Application $app): SecretCipher => new LaravelSecretCipher(
+            $app->make(StringEncrypter::class),
+        ));
+        $this->app->bind(SecretGenerator::class, RandomSecretGenerator::class);
     }
 
     private function registerRecording(): void
