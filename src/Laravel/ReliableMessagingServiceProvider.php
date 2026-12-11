@@ -396,7 +396,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                     $settings->httpExcerptBytes,
                 ),
                 new Classify(
-                    new ResponseClassifier,
+                    new ResponseClassifier($settings->retryStatusOverrides),
                     new RetryAfterParser,
                     new BasicRedactor,
                     $app->make(Clock::class),

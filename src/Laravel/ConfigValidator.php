@@ -9,7 +9,9 @@ use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantContextResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantDatabaseManager;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidConfiguration;
+use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
+use Gajendrarahul\ReliableMessaging\Domain\Transport\ResponseClassifier;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
 
 /**
@@ -158,6 +160,7 @@ final class ConfigValidator
             retryMaxDelaySeconds: $maxDelay,
             retryHonorRetryAfter: $this->boolean($config, 'retry.honor_retry_after'),
             retryAfterMaxSeconds: $this->delay($config, 'retry.retry_after_max_seconds', 0),
+            retryStatusOverrides: $this->statusOverrides($config, 'retry.status_overrides'),
             redisEnabled: $this->boolean($config, 'redis.enabled'),
             redisConnection: $this->text($config, 'redis.connection'),
             redisKeyPrefix: $this->text($config, 'redis.key_prefix'),
@@ -195,6 +198,46 @@ final class ConfigValidator
         }
 
         return (float) $value;
+    }
+
+    /**
+     * Operators may change what a status means, but may not turn something that
+     * needs a person (a refused credential, a redirect) into endless retrying.
+     *
+     * @param  array<array-key, mixed>  $config
+     * @return array<int, FailureClass>
+     */
+    private function statusOverrides(array $config, string $key): array
+    {
+        $value = $this->value($config, $key);
+
+        if (! is_array($value)) {
+            throw InvalidConfiguration::forKey($key, "must be an array such as ['409' => 'transient'].");
+        }
+
+        $overrides = [];
+
+        foreach ($value as $status => $name) {
+            if (! is_int($status) || $status < 100 || $status > 599 || ($status >= 200 && $status < 300)) {
+                throw InvalidConfiguration::forKey($key, "\"{$status}\" is not an HTTP status that can fail.");
+            }
+
+            $class = is_string($name) ? FailureClass::tryFrom($name) : null;
+
+            if ($class === null) {
+                throw InvalidConfiguration::forKey($key, "status {$status} must be \"transient\", \"permanent\", \"security\" or \"configuration\".");
+            }
+
+            $default = ResponseClassifier::defaultClassFor($status);
+
+            if ($class === FailureClass::Transient && in_array($default, [FailureClass::Security, FailureClass::Configuration], true)) {
+                throw InvalidConfiguration::forKey($key, "status {$status} is a {$default->value} failure and cannot be made transient.");
+            }
+
+            $overrides[$status] = $class;
+        }
+
+        return $overrides;
     }
 
     /**

@@ -13,6 +13,13 @@ use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
 final class ResponseClassifier
 {
     /**
+     * @param  array<int, FailureClass>  $statusOverrides  retry.status_overrides: what a status means here instead
+     */
+    public function __construct(
+        private readonly array $statusOverrides = [],
+    ) {}
+
+    /**
      * @return Classification|null null for a successful delivery
      */
     public function classify(TransportResult $result): ?Classification
@@ -21,9 +28,21 @@ final class ResponseClassifier
             return null;
         }
 
-        return $this->failure($result->httpStatus === null
-            ? $result->failureCode ?? self::codeForKind($result->kind)
-            : self::codeForStatus($result->httpStatus));
+        if ($result->httpStatus === null) {
+            return $this->failure($result->failureCode ?? self::codeForKind($result->kind));
+        }
+
+        $failure = $this->failure(self::codeForStatus($result->httpStatus));
+        $override = $this->statusOverrides[$result->httpStatus] ?? null;
+
+        // The code still says what happened; only what to do about it changes.
+        return $override === null ? $failure : new Classification($override, $failure->code);
+    }
+
+    /** What a status that is not a success means unless it has been overridden. */
+    public static function defaultClassFor(int $status): FailureClass
+    {
+        return self::classOf(self::codeForStatus($status));
     }
 
     /** For a failure found before anything was sent. */

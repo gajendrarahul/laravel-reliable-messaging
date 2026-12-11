@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Laravel;
 
+use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
 
 /** The validated configuration. */
@@ -11,6 +12,7 @@ final readonly class Settings
 {
     /**
      * @param  list<int>  $allowedPorts
+     * @param  array<int, FailureClass>  $retryStatusOverrides
      * @param  class-string|null  $contextResolver
      * @param  class-string|null  $connectionResolver
      * @param  class-string|null  $databaseManager
@@ -61,5 +63,6 @@ final readonly class Settings
         public int $retryMaxDelaySeconds,
         public bool $retryHonorRetryAfter,
         public int $retryAfterMaxSeconds,
+        public array $retryStatusOverrides,
     ) {}
 }
