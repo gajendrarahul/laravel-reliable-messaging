@@ -8,6 +8,7 @@ use Gajendrarahul\ReliableMessaging\Application\Endpoints\EndpointManager;
 use Gajendrarahul\ReliableMessaging\Application\Recording\DbDeliveryPlanner;
 use Gajendrarahul\ReliableMessaging\Application\Recording\DbOutboxRecorder;
 use Gajendrarahul\ReliableMessaging\Application\Recording\RecordingConnection;
+use Gajendrarahul\ReliableMessaging\Application\Retry\FixedDelayRetryPolicy;
 use Gajendrarahul\ReliableMessaging\Contracts\AttemptRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\AuditLog;
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
@@ -19,6 +20,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\HostTransaction;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageSerializer;
 use Gajendrarahul\ReliableMessaging\Contracts\OutboxRecorder;
+use Gajendrarahul\ReliableMessaging\Contracts\RetryPolicy;
 use Gajendrarahul\ReliableMessaging\Contracts\SecretCipher;
 use Gajendrarahul\ReliableMessaging\Contracts\SecretGenerator;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantConnectionResolver;
@@ -258,6 +260,10 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
     private function registerDispatch(): void
     {
         $this->app->bind(AttemptRepository::class, DbAttemptRepository::class);
+
+        $this->app->bind(RetryPolicy::class, static fn (Application $app): RetryPolicy => new FixedDelayRetryPolicy(
+            $app->make(Settings::class)->retryInitialDelaySeconds,
+        ));
 
         // Scoped: they remember which servers and sessions have been checked.
         $this->app->scoped(DbClaimStrategyFactory::class, static fn (Application $app): DbClaimStrategyFactory => new DbClaimStrategyFactory(

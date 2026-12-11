@@ -40,5 +40,6 @@ final readonly class Settings
         public bool $allowInsecureHttp,
         public array $allowedPorts,
         public int $secretRotationOverlapSeconds,
+        public int $retryInitialDelaySeconds,
     ) {}
 }
