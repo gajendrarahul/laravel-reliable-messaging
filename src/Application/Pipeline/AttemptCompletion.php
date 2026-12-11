@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Gajendrarahul\ReliableMessaging\Application\Pipeline;
 
 use Gajendrarahul\ReliableMessaging\Contracts\AttemptRepository;
+use Gajendrarahul\ReliableMessaging\Contracts\CircuitBreaker;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\EventPublisher;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\RetryPolicy;
 use Gajendrarahul\ReliableMessaging\Contracts\TransactionRunner;
+use Gajendrarahul\ReliableMessaging\Domain\Circuit\CircuitDecision;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\AttemptOutcome;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\AttemptRecord;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\CompletionCommand;
@@ -25,7 +27,7 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Stores how an attempt ended, in one transaction and in the global lock order:
- * delivery, then attempt, then message (T4).
+ * delivery, attempt, circuit breaker, message (T4).
  */
 final class AttemptCompletion
 {
@@ -34,6 +36,7 @@ final class AttemptCompletion
         private readonly DeliveryRepository $deliveries,
         private readonly AttemptRepository $attempts,
         private readonly MessageRepository $messages,
+        private readonly CircuitBreaker $circuit,
         private readonly RetryPolicy $retries,
         private readonly EventPublisher $events,
         private readonly Clock $clock,
@@ -98,6 +101,12 @@ final class AttemptCompletion
             }
 
             $this->attempts->record($state->tenant, $attempt);
+            $this->circuit->recordOutcome(
+                $state->tenant,
+                $state->delivery->endpointId,
+                $state->circuit ?? CircuitDecision::allow(),
+                $attempt->outcome,
+            );
             $this->messages->settle($state->tenant, $state->delivery->messageId);
             $events->raise($this->event($state, $attempt));
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Application\Pipeline;
 
+use Gajendrarahul\ReliableMessaging\Domain\Circuit\CircuitDecision;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\LeasedDelivery;
 use Gajendrarahul\ReliableMessaging\Domain\Endpoint\EndpointView;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageRecord;
@@ -22,6 +23,8 @@ final class DeliveryState
     public ?MessageRecord $message = null;
 
     public ?EndpointView $endpoint = null;
+
+    public ?CircuitDecision $circuit = null;
 
     /** The attempt number, once the attempt has begun. */
     public ?int $attempt = null;

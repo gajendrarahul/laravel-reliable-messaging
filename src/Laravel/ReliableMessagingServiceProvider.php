@@ -12,6 +12,7 @@ use Gajendrarahul\ReliableMessaging\Application\Pipeline\AttemptCompletion;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryPipeline;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\EffectiveTimeouts;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\BeginAttempt;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\CircuitGate;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Classify;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Complete;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\EndpointGate;
@@ -24,6 +25,7 @@ use Gajendrarahul\ReliableMessaging\Application\Retry\BoundedRetryPolicy;
 use Gajendrarahul\ReliableMessaging\Application\Retry\FixedDelayRetryPolicy;
 use Gajendrarahul\ReliableMessaging\Contracts\AttemptRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\AuditLog;
+use Gajendrarahul\ReliableMessaging\Contracts\CircuitBreaker;
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryPlanner;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
@@ -53,6 +55,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Shared\IdGenerator;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\ResponseClassifier;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\RetryAfterParser;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Circuit\NoopCircuitBreaker;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Clock\SystemClock;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Capabilities\CapabilityDetector;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Capabilities\DbServerInfoProvider;
@@ -298,6 +301,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
     private function registerDispatch(): void
     {
         $this->app->bind(AttemptRepository::class, DbAttemptRepository::class);
+        $this->app->bind(CircuitBreaker::class, NoopCircuitBreaker::class);
         $this->app->bind(TenantActivation::class, static fn (Application $app): TenantActivation => $app->make(TenantScope::class));
         $this->app->bind(RetryPolicy::class, static fn (Application $app): RetryPolicy => new FixedDelayRetryPolicy(
             $app->make(Settings::class)->retryInitialDelaySeconds,
@@ -324,6 +328,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $app->make(DeliveryRepository::class),
                 $app->make(AttemptRepository::class),
                 $app->make(MessageRepository::class),
+                $app->make(CircuitBreaker::class),
                 new BoundedRetryPolicy($app->make(RetryPolicy::class)),
                 $app->make(EventPublisher::class),
                 $app->make(Clock::class),
@@ -340,6 +345,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                     $logger,
                     $settings->endpointDisabledDeferSeconds,
                 ),
+                new CircuitGate($app->make(CircuitBreaker::class), $app->make(DeliveryRepository::class)),
                 new BeginAttempt($app->make(DeliveryRepository::class), $settings->leaseSeconds),
                 new Send(
                     $app->make(TransportDriver::class),
