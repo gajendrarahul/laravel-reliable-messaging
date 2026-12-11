@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories;
 
 use Gajendrarahul\ReliableMessaging\Contracts\MessageRepository;
+use Gajendrarahul\ReliableMessaging\Domain\Delivery\DeliveryStatus;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageDraft;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageRecord;
+use Gajendrarahul\ReliableMessaging\Domain\Message\MessageSettlement;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageStatus;
 use Gajendrarahul\ReliableMessaging\Domain\Message\StoredMessageRef;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\MessageId;
@@ -16,6 +18,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Dialect\SqlDialectFa
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionResolverInterface;
+use Illuminate\Database\Query\Expression;
 
 final class DbMessageRepository implements MessageRepository
 {
@@ -102,6 +105,46 @@ final class DbMessageRepository implements MessageRepository
             recordedAt: $this->time($row, 'recorded_at'),
             completedAt: $this->nullableTime($row, 'completed_at'),
         );
+    }
+
+    public function settle(TenantContext $tenant, MessageId $id): MessageStatus
+    {
+        $connection = $this->connection($tenant);
+        $now = new Expression($this->dialects->for($connection)->dbNow());
+        $message = $connection->table($this->tables->messages())
+            ->useWritePdo()
+            ->where('tenant_id', $tenant->tenantId)
+            ->where('id', $id->value);
+
+        // Locking first makes concurrent settles count each other's committed deliveries.
+        $row = (array) ((clone $message)->lockForUpdate()->first(['status'])
+            ?? throw new \LogicException('Cannot settle a message that does not exist.'));
+        $current = MessageStatus::from($this->text($row, 'status'));
+
+        if ($current === MessageStatus::NoDestinations) {
+            return $current;
+        }
+
+        $statuses = $connection->table($this->tables->deliveries())
+            ->useWritePdo()
+            ->where('message_id', $id->value)
+            ->distinct()
+            ->pluck('status')
+            ->all();
+        $status = MessageSettlement::statusFor(array_values(array_map(
+            static fn (mixed $value): DeliveryStatus => DeliveryStatus::from(is_string($value) ? $value : ''),
+            $statuses,
+        )));
+
+        if ($status !== $current) {
+            $message->update([
+                'status' => $status->value,
+                'completed_at' => $status === MessageStatus::Completed ? $now : null,
+                'updated_at' => $now,
+            ]);
+        }
+
+        return $status;
     }
 
     /**
