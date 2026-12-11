@@ -5,13 +5,16 @@ declare(strict_types=1);
 /*
  * A separate PHP process for concurrency tests (docs/testing/concurrency-testing.md).
  *
- *     php worker.php <role> <server> <directory>
+ *     php worker.php <role> <server> <directory> [argument]
  *
  * It connects, creates "<directory>/ready-<pid>", waits for "<directory>/go" so
- * that all workers start together, then prints one line of JSON.
+ * that all workers start together, creates "<directory>/working-<pid>", does its
+ * work, then prints one line of JSON.
  */
 
 use Gajendrarahul\ReliableMessaging\Domain\Message\RecordedMessage;
+use Gajendrarahul\ReliableMessaging\Domain\Shared\EndpointId;
+use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Gajendrarahul\ReliableMessaging\Laravel\MessagingManager;
 use Gajendrarahul\ReliableMessaging\Laravel\ReliableMessagingServiceProvider;
 use Gajendrarahul\ReliableMessaging\Tests\Support\SampleEvent;
@@ -22,19 +25,19 @@ use Orchestra\Testbench\Foundation\Application;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 
-// The parent always passes exactly these three.
 $arguments = $_SERVER['argv'] ?? null;
 assert(is_array($arguments));
-[$role, $server, $directory] = array_map(
+[$role, $server, $directory, $subject] = array_map(
     static fn (mixed $argument): string => is_string($argument) ? $argument : '',
-    array_values(array_slice($arguments, 1, 3)),
-) + ['', '', ''];
+    array_values(array_slice($arguments, 1, 4)),
+) + ['', '', '', ''];
 
 try {
     $app = Application::create();
     $app->register(ReliableMessagingServiceProvider::class);
     $app->make(Repository::class)->set('database.connections.lrm', TestServers::connection($server));
     $app->make(Repository::class)->set('database.default', 'lrm');
+    $app->make(Repository::class)->set('app.key', 'base64:'.base64_encode(str_repeat('k', 32)));
     $database = $app->make(DatabaseManager::class)->connection('lrm');
     $database->getPdo();
 
@@ -50,6 +53,8 @@ try {
         clearstatcache();
     }
 
+    touch($directory.'/working-'.getmypid());
+
     $result = match ($role) {
         'record-loop' => (static function () use ($app): array {
             $messaging = $app->make(MessagingManager::class);
@@ -63,6 +68,12 @@ try {
             });
 
             return ['id' => $recorded->messageId, 'duplicate' => $recorded->duplicate];
+        })(),
+        'archive' => (static function () use ($app, $subject): array {
+            $app->make(MessagingManager::class)->endpoints()
+                ->archive(new TenantContext('default', 'lrm'), new EndpointId($subject), 'worker', 'race');
+
+            return ['archived' => true];
         })(),
         default => throw new InvalidArgumentException("Unknown role {$role}."),
     };

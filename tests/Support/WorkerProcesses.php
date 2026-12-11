@@ -4,75 +4,109 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Tests\Support;
 
-/** Runs worker.php several times at once and returns what each one printed. */
+/** Several copies of worker.php that start working at the same moment. */
 final class WorkerProcesses
 {
     private const TIMEOUT_SECONDS = 60;
 
     /**
-     * @return list<array<array-key, mixed>>
+     * @param  list<resource>  $processes
      */
-    public static function run(int $count, string $role, string $server): array
+    private function __construct(
+        private readonly string $directory,
+        private array $processes,
+        private readonly int $count,
+    ) {}
+
+    /** Starts the workers and returns once they have all begun working. */
+    public static function start(int $count, string $role, string $server, string $subject = ''): self
     {
         $directory = sys_get_temp_dir().'/lrm-workers-'.bin2hex(random_bytes(6));
         mkdir($directory, 0700);
-        $processes = [];
+        $workers = new self($directory, [], $count);
 
-        try {
-            for ($i = 0; $i < $count; $i++) {
-                $process = proc_open(
-                    [PHP_BINARY, __DIR__.'/worker.php', $role, $server, $directory],
-                    [1 => ['file', "{$directory}/out-{$i}", 'w'], 2 => ['file', "{$directory}/err-{$i}", 'w']],
-                    $pipes,
-                );
+        for ($i = 0; $i < $count; $i++) {
+            $process = proc_open(
+                [PHP_BINARY, __DIR__.'/worker.php', $role, $server, $directory, $subject],
+                [1 => ['file', "{$directory}/out-{$i}", 'w'], 2 => ['file', "{$directory}/err-{$i}", 'w']],
+                $pipes,
+            );
 
-                if ($process === false) {
-                    throw new \RuntimeException('Could not start a worker.');
-                }
-
-                $processes[] = $process;
+            if ($process === false) {
+                throw new \RuntimeException('Could not start a worker.');
             }
 
-            // A worker that failed early never becomes ready, so also stop when all have exited.
-            self::waitUntil(static fn (): bool => count(glob($directory.'/ready-*') ?: []) === $count
-                || self::running($processes) === 0);
-            touch($directory.'/go');
-            self::waitUntil(static fn (): bool => self::running($processes) === 0);
-
-            $results = [];
-
-            for ($i = 0; $i < $count; $i++) {
-                $output = trim((string) file_get_contents("{$directory}/out-{$i}"));
-                $result = json_decode($output, true);
-                $results[] = is_array($result)
-                    ? $result
-                    : ['error' => $output.file_get_contents("{$directory}/err-{$i}")];
-            }
-
-            return $results;
-        } finally {
-            foreach ($processes as $process) {
-                proc_terminate($process);
-                proc_close($process);
-            }
-
-            array_map(unlink(...), glob($directory.'/*') ?: []);
-            rmdir($directory);
+            $workers->processes[] = $process;
         }
+
+        // A worker that failed early never becomes ready, so also stop when all have exited.
+        $workers->waitUntil(fn (): bool => $workers->marked('ready') === $count || ! $workers->isRunning());
+        touch($directory.'/go');
+        $workers->waitUntil(fn (): bool => $workers->marked('working') === $count || ! $workers->isRunning());
+
+        return $workers;
     }
 
     /**
-     * @param  list<resource>  $processes
+     * @return list<array<array-key, mixed>> what each worker printed
      */
-    private static function running(array $processes): int
+    public static function run(int $count, string $role, string $server, string $subject = ''): array
     {
-        return count(array_filter($processes, static fn ($process): bool => proc_get_status($process)['running']));
+        return self::start($count, $role, $server, $subject)->results();
+    }
+
+    public function isRunning(): bool
+    {
+        foreach ($this->processes as $process) {
+            if (proc_get_status($process)['running']) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Waits for every worker, then cleans up.
+     *
+     * @return list<array<array-key, mixed>>
+     */
+    public function results(): array
+    {
+        $this->waitUntil(fn (): bool => ! $this->isRunning());
+        $results = [];
+
+        for ($i = 0; $i < $this->count; $i++) {
+            $output = trim((string) file_get_contents("{$this->directory}/out-{$i}"));
+            $result = json_decode($output, true);
+            $results[] = is_array($result)
+                ? $result
+                : ['error' => $output.file_get_contents("{$this->directory}/err-{$i}")];
+        }
+
+        return $results;
+    }
+
+    public function __destruct()
+    {
+        foreach ($this->processes as $process) {
+            proc_terminate($process);
+            proc_close($process);
+        }
+
+        array_map(unlink(...), glob($this->directory.'/*') ?: []);
+        @rmdir($this->directory);
+    }
+
+    private function marked(string $marker): int
+    {
+        return count(glob("{$this->directory}/{$marker}-*") ?: []);
     }
 
     /**
      * @param  \Closure(): bool  $condition
      */
-    private static function waitUntil(\Closure $condition): void
+    private function waitUntil(\Closure $condition): void
     {
         $deadline = microtime(true) + self::TIMEOUT_SECONDS;
 
