@@ -76,7 +76,8 @@ interface DeliveryRepository extends TenantAwareRepository
     public function complete(TenantContext $t, CompletionCommand $cmd): bool;
     /** T5: release (no defer) or defer until; never consumes attempts. */
     public function release(TenantContext $t, DeliveryId $id, LeaseToken $lease, ?int $deferSeconds, ?DeferReason $reason): bool;
-    public function cancelPendingForEndpoint(TenantContext $t, EndpointId $endpoint): int;
+    /** Cancels pending deliveries only. @return list<CancelledDelivery> */
+    public function cancelPendingForEndpoint(TenantContext $t, EndpointId $endpoint): array;
     /** @return list<DeliveryRecord> */
     public function findDeadLetters(TenantContext $t, DeadLetterFilter $f, int $limit): array;
     public function replay(TenantContext $t, DeliveryId $id, int $attemptBudget, int $delaySeconds): bool;
@@ -240,7 +241,10 @@ interface InboxProcessor
 | `TransactionRunner` | Run LRM-owned transactions (isolation, timeouts, buffer events until commit) | `DbTransactionRunner` |
 | `EventPublisher` | Dispatch lifecycle events after commit | `LaravelEventPublisher`, `RecordingEventPublisher` (tests) |
 | `HostTransaction` | See whether the host has a transaction open, and run a callback after it commits | `DbHostTransaction` |
-| `DeliveryPlanner` | Decide where a message goes | `EmptyDeliveryPlanner` until P3 |
+| `DeliveryPlanner` | Decide where a message goes | `DbDeliveryPlanner` |
+| `EndpointRepository` | Store endpoints and read their subscriptions | `DbEndpointRepository` |
+| `AuditLog` | Append operator actions in the caller's transaction | `DbAuditLog` |
+| `SecretGenerator` | Create new signing secrets | `Infrastructure\Security\SecretGenerator` |
 | `WakeupNotifier` | Best-effort worker wake-up | `NullWakeupNotifier`, `RedisWakeupNotifier` |
 | `MetricsRecorder` | Counters, gauges, histograms | `NullMetricsRecorder`, `LogMetricsRecorder`, host adapters |
 | `SecretCipher` | Encrypt and decrypt endpoint secrets | `LaravelSecretCipher` |

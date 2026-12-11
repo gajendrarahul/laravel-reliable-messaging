@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Dependency `ramsey/uuid` for UUIDv7 identifiers.
 - Phase 2: `Messaging::record()` stores a message in the caller's database transaction, with the `OutboxableEvent` contract, idempotency keys, correlation and causation ids, payload limits, and the `MessageRecorded` event after commit. Nothing is delivered yet.
 - `Messaging::transaction()`, `Messaging::withContext()` and `Messaging::context()`.
+- Phase 3: `Messaging::endpoints()` creates, updates, enables, disables, archives and lists webhook endpoints, and rotates their signing secrets. Secrets are encrypted at rest and shown once. Every change is written to the audit log.
+- `record()` creates one delivery for each endpoint subscribed to the event type. Archiving an endpoint cancels its pending deliveries. The `EndpointChanged` and `DeliveryCancelled` events fire after commit. Nothing is sent yet.
 
 ### Removed
 
