@@ -142,6 +142,9 @@ final class ConfigValidator
             idleDisconnectSeconds: $this->integer($config, 'delivery.idle_disconnect_seconds', 1),
             maxConsecutiveInternalErrors: $this->integer($config, 'delivery.max_consecutive_internal_errors', 1),
             retryInitialDelaySeconds: $this->integer($config, 'retry.initial_delay_seconds', 1),
+            redisEnabled: $this->boolean($config, 'redis.enabled'),
+            redisConnection: $this->text($config, 'redis.connection'),
+            redisKeyPrefix: $this->text($config, 'redis.key_prefix'),
         );
     }
 
@@ -172,6 +175,20 @@ final class ConfigValidator
 
         if (! is_int($value) || $value < $minimum) {
             throw InvalidConfiguration::forKey($key, "must be an integer of at least {$minimum}.");
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $config
+     */
+    private function text(array $config, string $key): string
+    {
+        $value = $this->value($config, $key);
+
+        if (! is_string($value) || $value === '') {
+            throw InvalidConfiguration::forKey($key, 'must be a non-empty string.');
         }
 
         return $value;

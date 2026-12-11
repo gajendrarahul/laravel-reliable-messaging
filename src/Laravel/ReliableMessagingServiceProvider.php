@@ -68,6 +68,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbEndpo
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbMessageRepository;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Id\RamseyIdGenerator;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Redis\RedisWakeupNotifier;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\LaravelSecretCipher;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\SecretGenerator as RandomSecretGenerator;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Serialization\JsonMessageSerializer;
@@ -220,7 +221,19 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             $app->make(IdGenerator::class),
             $app->make(Settings::class)->maxAttempts,
         ));
-        $this->app->singleton(WakeupNotifier::class, NullWakeupNotifier::class);
+        $this->app->singleton(WakeupNotifier::class, static function (Application $app): WakeupNotifier {
+            $settings = $app->make(Settings::class);
+
+            return $settings->redisEnabled
+                ? new RedisWakeupNotifier(
+                    $app->make('redis'),
+                    $settings->redisConnection,
+                    $settings->redisKeyPrefix,
+                    $app->make(Clock::class),
+                    $app->make(LoggerInterface::class),
+                )
+                : new NullWakeupNotifier;
+        });
         $this->app->scoped(MessageContextStack::class);
 
         $this->app->bind(RecordingConnection::class, static function (Application $app): RecordingConnection {
@@ -281,9 +294,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
     private function registerDispatch(): void
     {
         $this->app->bind(AttemptRepository::class, DbAttemptRepository::class);
-
         $this->app->bind(TenantActivation::class, static fn (Application $app): TenantActivation => $app->make(TenantScope::class));
-
         $this->app->bind(RetryPolicy::class, static fn (Application $app): RetryPolicy => new FixedDelayRetryPolicy(
             $app->make(Settings::class)->retryInitialDelaySeconds,
         ));
@@ -295,7 +306,6 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             [$app->make(PostgresSkipLockedClaimStrategy::class), $app->make(MySqlSkipLockedClaimStrategy::class)],
         ));
         $this->app->bind(ClaimStrategyFactory::class, static fn (Application $app): ClaimStrategyFactory => $app->make(DbClaimStrategyFactory::class));
-
         $this->app->scoped(WorkerDatabase::class, static fn (Application $app): WorkerDatabase => new DbWorkerDatabase(
             $app->make(DatabaseManager::class),
             $app->make(DbClaimStrategyFactory::class),

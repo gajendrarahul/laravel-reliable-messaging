@@ -49,5 +49,8 @@ final readonly class Settings
         public int $idleDisconnectSeconds,
         public int $maxConsecutiveInternalErrors,
         public int $retryInitialDelaySeconds,
+        public bool $redisEnabled,
+        public string $redisConnection,
+        public string $redisKeyPrefix,
     ) {}
 }

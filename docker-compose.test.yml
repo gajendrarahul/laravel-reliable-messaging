@@ -1,4 +1,4 @@
-# Test databases for Laravel Reliable Messaging. Not for production use.
+# Test databases (and Redis) for Laravel Reliable Messaging. Not for production use.
 #
 #   docker compose -f docker-compose.test.yml up -d --wait            # all four
 #   docker compose -f docker-compose.test.yml up -d --wait pgsql18    # one
@@ -60,3 +60,13 @@ services:
     <<: *mysql
     image: mysql:9@sha256:b0007ee20ed1ad58819dda860ec0c5959bb649f2bcfaf5f772ba568a7b950afb # 9.7.4
     ports: ["33090:3306"]
+
+  # Only for the wake-up tests, which run when LRM_TEST_REDIS_PORT=63790.
+  redis:
+    image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2 # 8.12.2
+    ports: ["63790:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30

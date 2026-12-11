@@ -98,11 +98,11 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
-          extensions: pdo_pgsql, pdo_mysql, curl, mbstring
+          extensions: pdo_pgsql, pdo_mysql, curl, mbstring, pcntl, posix, redis
           coverage: none
           tools: composer:v2
-      - name: Start ${{ matrix.db }}
-        run: docker compose -f docker-compose.test.yml up -d --wait ${{ matrix.db }}
+      - name: Start ${{ matrix.db }} and Redis
+        run: docker compose -f docker-compose.test.yml up -d --wait ${{ matrix.db }} redis
       - name: Pin Laravel ${{ matrix.laravel }}
         run: |
           composer require "illuminate/support:^${{ matrix.laravel }}.0" --no-update
@@ -115,6 +115,7 @@ jobs:
       - name: PHPUnit (all suites)
         env:
           LRM_TEST_DATABASES: ${{ matrix.db }}
+          LRM_TEST_REDIS_PORT: "63790"
         run: vendor/bin/phpunit --no-progress
       - name: PHPStan on this dependency set
         if: matrix.deps == 'lowest'
