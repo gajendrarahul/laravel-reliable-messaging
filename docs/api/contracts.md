@@ -145,12 +145,12 @@ interface RetryPolicy
 interface CircuitBreaker
 {
     /** Conditional-update based; never blocks. */
-    public function acquire(TenantContext $t, EndpointId $endpoint): CircuitDecision; // Allow | AllowProbe(ProbeToken) | Defer(int seconds, DeferReason)
+    public function acquire(TenantContext $t, EndpointId $endpoint): CircuitDecision; // allow() | probe(string token) | defer(int seconds, DeferReason)
     /** Called INSIDE T4 (after delivery update, before settle) per global lock order. */
     public function recordOutcome(TenantContext $t, EndpointId $endpoint, CircuitDecision $decision, AttemptOutcome $outcome): ?CircuitTransition;
 }
 ```
-Errors: database errors propagate. If the breaker row is missing, `acquire` upserts it and returns `Allow`.
+Errors: database errors propagate. If the breaker row is missing, `acquire` upserts it and returns `Allow`. Until P9, `NoopCircuitBreaker` always allows.
 
 ## SignatureSigner (public, rule c; one implementation in v1 but host-replaceable for alternate schemes)
 
@@ -162,7 +162,7 @@ interface SignatureSigner
     public function scheme(): string; // "standard_webhooks_v1"
 }
 ```
-Errors: `InvalidSecret` for an undecodable secret, which the pipeline classifies as `configuration`.
+Errors: `InvalidSecret` for an undecodable secret, which the pipeline classifies as `configuration` (`secret_decrypt_failed`) and sends nothing.
 
 ## InboundSignatureVerifier (public, rule b/a)
 
@@ -249,7 +249,7 @@ interface InboxProcessor
 | `EventPublisher` | Dispatch lifecycle events after commit | `LaravelEventPublisher`, `RecordingEventPublisher` (tests) |
 | `HostTransaction` | See whether the host has a transaction open, and run a callback after it commits | `DbHostTransaction` |
 | `DeliveryPlanner` | Decide where a message goes | `DbDeliveryPlanner` |
-| `EndpointRepository` | Store endpoints and read their subscriptions | `DbEndpointRepository` |
+| `EndpointRepository` | Store endpoints, read their subscriptions and encrypted signing secret | `DbEndpointRepository` |
 | `AuditLog` | Append operator actions in the caller's transaction | `DbAuditLog` |
 | `SecretGenerator` | Create new signing secrets | `Infrastructure\Security\SecretGenerator` |
 | `AttemptRepository` | Append attempt history | `DbAttemptRepository` |
@@ -258,7 +258,8 @@ interface InboxProcessor
 | `WakeupNotifier` | Best-effort worker wake-up: `notify()` after a commit, `wait()` while idle | `NullWakeupNotifier`, `RedisWakeupNotifier` |
 | `MetricsRecorder` | Counters, gauges, histograms | `NullMetricsRecorder`, `LogMetricsRecorder`, host adapters |
 | `SecretCipher` | Encrypt and decrypt endpoint secrets | `LaravelSecretCipher` |
-| `DnsResolver` | Resolve A/AAAA records | `SystemDnsResolver`, `StaticDnsResolver` (tests) |
+| `DnsResolver` | Resolve A/AAAA records. An empty list means the name does not exist; `DnsResolutionFailed` means no answer. | `SystemDnsResolver`, `StaticDnsResolver` (tests) |
+| `DestinationGuard` | Decide, before each attempt, whether a URL may be called and at which addresses | `BasicDestinationGuard` (interim, replaced by `SsrfGuard` in P7b) |
 | `Clock` | In-process monotonic and wall time for durations | `SystemClock`, `FrozenClock` |
 | `IdGenerator` | UUIDv7 / UUIDv4 | `RamseyIdGenerator`, `SequenceIdGenerator` (tests) |
 | `RandomSource` | Jitter | `SecureRandomSource`, `SeededRandomSource` |
@@ -268,6 +269,7 @@ interface InboxProcessor
 
 ```
 MessagingException (abstract, extends \RuntimeException)
+├── DnsResolutionFailed               (a DNS lookup got no answer)
 ├── ConfigurationException
 │   ├── InvalidConfiguration          (boot-time validation)
 │   ├── InvalidEndpointConfiguration

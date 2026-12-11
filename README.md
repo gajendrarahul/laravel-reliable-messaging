@@ -2,7 +2,9 @@
 
 `gajendrarahul/laravel-reliable-messaging`: a transactional outbox and inbox for Laravel. It delivers webhooks over HTTP at least once, with leases, retries, dead letters, circuit breakers and multi-tenancy, on PostgreSQL and MySQL.
 
-> **Status: Phase 4 (dispatcher and concurrency).** `Messaging::record()` stores a message, and one delivery per subscribed endpoint, in the same transaction as your business data. Workers can claim, retry and recover those deliveries, but HTTP sending is not built yet. Do not use it in an application.
+> **Status: Phase 5 (HTTP delivery).** `Messaging::record()` stores a message, and one delivery per subscribed endpoint, in the same transaction as your business data. Workers send those deliveries as signed webhooks over HTTPS and record every attempt.
+>
+> **Do not use it in an application yet.** The protection against requests to internal addresses (SSRF) is an interim version, and retry backoff, dead-letter tooling and the circuit breaker are still to come.
 
 ## Requirements (targets for v1)
 
@@ -27,7 +29,7 @@ composer ci                 # Pint, PHPStan level 9, deptrac, PHPUnit
 
 # Integration tests against real databases
 docker compose -f docker-compose.test.yml up -d --wait
-LRM_TEST_DATABASES=pgsql15,pgsql18,mysql84,mysql9 LRM_TEST_REDIS_PORT=63790 composer test
+LRM_TEST_DATABASES=pgsql15,pgsql18,mysql84,mysql9 LRM_TEST_REDIS_PORT=63790 LRM_TEST_TOXIPROXY_PORT=8474 composer test
 ```
 
 | Script | Runs |

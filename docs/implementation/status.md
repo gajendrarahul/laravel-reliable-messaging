@@ -11,35 +11,38 @@ Last updated: 2026-12-11.
 | 2: Outbox core | pushed, CI passed | [phase-02](reports/phase-02-report.md) |
 | 3: Endpoints and delivery planning | pushed, CI passed | [phase-03](reports/phase-03-report.md) |
 | 4: Dispatcher and concurrency | approved, pushed | [phase-04](reports/phase-04-report.md) |
+| 5: HTTP transport | approved, pushed | [phase-05](reports/phase-05-report.md) |
 
-## Next: Phase 5 (HTTP transport)
+## Next: Phase 6 (retries and dead letters)
 
-Spec: [phase-05-http-transport.md](phase-05-http-transport.md). **No Phase 5 code has been written yet.**
+Spec: [phase-06-retry-dlq.md](phase-06-retry-dlq.md). **No Phase 6 code has been written yet.**
 
-What Phase 4 left for it:
+First, check that CI passed for the Phase 5 commits. It had not been checked when they were pushed, and the Toxiproxy step had never run there.
 
-- Bind a `TransportDriver`. Until then `outbox:work` exits 2 (OD-16).
-- `TransportRequest` carries only URL, headers, body and timeouts, and every non-2xx result is treated as transient (I-33).
-- The spec lists the archived and disabled endpoint gates and the lease clamp. Phase 4 already built them (`EndpointGate`, `EffectiveTimeouts`, I-34).
+What Phase 5 left for later:
+
+- **Not releasable until P7b:** `BasicDestinationGuard` is interim, and rotation does not yet sign with both secrets.
+- P6 should obey `Retry-After`; it already reaches `RetryContext`, and the fixed-delay policy ignores it.
 
 ## Waiting on the maintainer
 
 - OD-02: which license.
 - OD-04: how long a delivery may keep being deferred.
-- Review of choices made during implementation: OD-10, OD-12, OD-14, OD-15, OD-16 and OD-17 in [open-decisions](../architecture/open-decisions.md).
+- I-48: whether to list `guzzlehttp/psr7` and `psr/http-message` in `composer.json` (needs an ADR).
+- Review of choices made during implementation: OD-10, OD-12, OD-14, OD-15, OD-17 and OD-18 in [open-decisions](../architecture/open-decisions.md).
 
 ## Setting up another machine
 
-Needs PHP 8.3 or newer (with `pdo_pgsql`, `pdo_mysql`, `pcntl` and `posix`; `redis` for the wake-up tests), Composer and Docker.
+Needs PHP 8.3 or newer (with `curl`, `openssl`, `pdo_pgsql`, `pdo_mysql`, `pcntl`, `posix` and `sockets`; `redis` for the wake-up tests), Composer and Docker.
 
 ```bash
 git clone git@github.com:gajendrarahul/laravel-reliable-messaging.git
 cd laravel-reliable-messaging
 composer install
 docker compose -f docker-compose.test.yml up -d --wait
-LRM_TEST_REDIS_PORT=63790 LRM_TEST_DATABASES=pgsql15,pgsql18,mysql84,mysql9 composer ci
+LRM_TEST_TOXIPROXY_PORT=8474 LRM_TEST_REDIS_PORT=63790 LRM_TEST_DATABASES=pgsql15,pgsql18,mysql84,mysql9 composer ci
 ```
 
 Set `git config user.name` and `user.email` before committing.
 
-Four database servers need a few GB of memory. On a small machine, start only `pgsql18`, `mysql84` and `redis` while working, and run all four before finishing a phase.
+Four database servers need a few GB of memory. On a small machine, start only `pgsql18`, `mysql84`, `redis` and `toxiproxy` while working, and run all four databases before finishing a phase.

@@ -16,7 +16,7 @@ interface TransportDriver
 | Field | Type | Notes |
 |---|---|---|
 | `url` | string | The endpoint's current URL |
-| `pinnedAddresses` | `non-empty-list<string>` | IPs validated by `SsrfGuard`. The transport **must** connect only to these. |
+| `pinnedAddresses` | `non-empty-list<string>` | IPs validated by the `DestinationGuard` (`SsrfGuard` from P7b). The transport **must** connect only to these. |
 | `port` | int | Explicit (default 443 or 80) |
 | `headers` | `array<string,string>` | Built by the pipeline (below) |
 | `body` | string | Envelope bytes |
@@ -35,6 +35,7 @@ interface TransportDriver
 | `responseTruncated` | bool | The body exceeded `maxResponseBytes`. Reading stopped and the connection was closed. |
 | `durationMs` | int | Monotonic |
 | `errorDetail` | ?string | The curl error or message, redacted before storage |
+| `failureCode` | ?FailureCode | The exact catalog reason, for a result without a status. When a driver leaves it out, the classifier picks one from `kind`. |
 
 Classification into `FailureClass` and `FailureCode` happens in the pipeline (`ResponseClassifier`), not in the driver. Future transports therefore reuse the same taxonomy ([failure-handling](../reliability/failure-handling.md)).
 
@@ -76,6 +77,8 @@ webhook-event-type: {event_type}
 | Response | Treatment |
 |---|---|
 | 2xx | Delivered. The body is read up to the limit and the excerpt is stored. |
+| 1xx as the final answer | Transient failure `http_1xx_unexpected` |
+| Not valid HTTP, or the connection breaks first | Transient failure `connection_reset` |
 | 3xx | Never followed (`allow_redirects = false`). Configuration failure `redirect_not_followed`. |
 | 4xx/5xx | See [failure-handling](../reliability/failure-handling.md#failure-catalog) |
 | Body > `max_response_bytes` | Reading stops and the connection is closed. **The status code still decides the outcome.** `responseTruncated = true`. |
@@ -88,8 +91,12 @@ webhook-event-type: {event_type}
 | `verify` | `true` (CA bundle from the system or `http.ca_bundle`). **Not configurable to false.** | TLS integrity |
 | `proxy` | `http.proxy` or `''` | Explicit, so `HTTP_PROXY` environment variables are never picked up implicitly |
 | `curl` → `CURLOPT_RESOLVE` | `["{host}:{port}:{ip1},{ip2}"]` | DNS pinning (ADR-018) |
-| `curl` → `CURLOPT_PROTOCOLS` / `CURLOPT_REDIR_PROTOCOLS` | HTTPS only (HTTP if insecure is allowed) | Blocks `file://`, `gopher://` and similar |
-| `stream` | `true`, read in 8 KiB chunks up to the limit | Response size limit |
+| `protocols` (the driver also checks the scheme itself) | HTTPS only (HTTP if insecure is allowed) | Blocks `file://`, `gopher://` and similar |
+| `handler` | The curl handler, always | Guzzle's stream handler ignores curl options, so pinning would silently not apply. **Do not set `stream`**: it switches to that handler. |
+| `sink` | A buffer that keeps the excerpt and ends the transfer at the limit | Response size limit, with bounded memory |
+| `curl` → `CURLOPT_FRESH_CONNECT` / `CURLOPT_FORBID_REUSE` | `true` | No attempt reuses a connection opened for an earlier address check |
+| `decode_content` | `false`, with `Accept-Encoding: identity` | A compressed body cannot expand past the limit |
+| `expect`, `cookies` | `false` | One round trip, no state between requests |
 | `http_errors` | `false` | Status handled by the classifier |
 | `on_stats` | Captures the primary IP | Assert that the connection went to a pinned IP. A mismatch gives `blocked`/`ssrf_pin_mismatch`, a security failure. |
 

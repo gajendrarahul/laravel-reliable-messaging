@@ -34,6 +34,7 @@
 | `messaging.settle.repaired` | WARNING | The settle sweep found inconsistencies |
 | `messaging.circuit.opened` / `half_opened` / `closed` | WARNING / INFO / INFO | Breaker |
 | `messaging.endpoint.timeout_clamped` | WARNING | Lease clamp |
+| `messaging.endpoint.host_not_found` | WARNING | An endpoint's host name does not exist in DNS |
 | `messaging.inbox.rejected` | INFO (WARNING if the rate exceeds a threshold) | Verification failures, with the reason |
 | `messaging.inbox.duplicate_payload_mismatch` | WARNING | Same key, different body |
 | `messaging.inbox.lease_exceeded` | WARNING | Slow processor |

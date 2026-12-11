@@ -2,6 +2,8 @@
 
 URL validation alone is **not** sufficient, because the hostname can resolve to an internal address, can change between check and connect (DNS rebinding), or can redirect. LRM controls the **actual destination address used when the connection is made**.
 
+> **Interim state (P5 until P7b).** `BasicDestinationGuard` stands in for `SsrfGuard`. It does steps 2 to 7 against a fixed list of blocked ranges and a simpler version of step 1. It does **not** apply `security.allowed_cidrs` or `security.extra_blocked_cidrs`, does not convert non-ASCII host names (it rejects them), and endpoints are not checked when saved. **The package is not releasable until P7b.**
+
 ## Pipeline (`SsrfGuard`, executed per attempt, after begin-attempt)
 
 1. **Parse** the URL (`parse_url` + strict validation). Reject userinfo (`user:pass@`), fragments, empty hosts, non-ASCII hosts that have not been IDNA-normalized (normalize with `idn_to_ascii` when the `intl` extension is available, otherwise reject non-ASCII), and hosts with trailing-dot tricks normalized. Gives `invalid_url` (configuration).

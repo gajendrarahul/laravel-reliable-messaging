@@ -18,12 +18,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Database capability checks that refuse unsafe servers, SQL dialects, and a transaction runner that publishes events only after commit.
 - Single, shared-database and separate-database tenancy with guaranteed tenant deactivation and a connection identity check.
 - Dependency `ramsey/uuid` for UUIDv7 identifiers.
-- Phase 2: `Messaging::record()` stores a message in the caller's database transaction, with the `OutboxableEvent` contract, idempotency keys, correlation and causation ids, payload limits, and the `MessageRecorded` event after commit. Nothing is delivered yet.
+- Phase 2: `Messaging::record()` stores a message in the caller's database transaction, with the `OutboxableEvent` contract, idempotency keys, correlation and causation ids, payload limits, and the `MessageRecorded` event after commit.
 - `Messaging::transaction()`, `Messaging::withContext()` and `Messaging::context()`.
 - Phase 3: `Messaging::endpoints()` creates, updates, enables, disables, archives and lists webhook endpoints, and rotates their signing secrets. Secrets are encrypted at rest and shown once. Every change is written to the audit log.
-- `record()` creates one delivery for each endpoint subscribed to the event type. Archiving an endpoint cancels its pending deliveries. The `EndpointChanged` and `DeliveryCancelled` events fire after commit. Nothing is sent yet.
-- Phase 4: the `outbox:work` and `outbox:recover-expired` commands. Any number of workers can claim deliveries at once on PostgreSQL and MySQL; a delivery whose worker dies is recovered when its lease expires; SIGTERM finishes the current delivery and releases the rest. Optional Redis wake-up. Events `DeliveryLeaseExpired`, `StaleLeaseResultDiscarded`, `WorkerStarted`, `WorkerStopping` and `TenantSkipped`. No HTTP transport yet, so `outbox:work` refuses to start.
+- `record()` creates one delivery for each endpoint subscribed to the event type. Archiving an endpoint cancels its pending deliveries. The `EndpointChanged` and `DeliveryCancelled` events fire after commit.
+- Phase 4: the `outbox:work` and `outbox:recover-expired` commands. Any number of workers can claim deliveries at once on PostgreSQL and MySQL; a delivery whose worker dies is recovered when its lease expires; SIGTERM finishes the current delivery and releases the rest. Optional Redis wake-up. Events `DeliveryLeaseExpired`, `StaleLeaseResultDiscarded`, `WorkerStarted`, `WorkerStopping` and `TenantSkipped`.
 - A `redis` service in `docker-compose.test.yml`.
+- Phase 5: deliveries are sent over HTTPS as webhooks signed with the endpoint's current secret (Standard Webhooks `v1`). Redirects are never followed, certificates are always checked, the connection goes only to the addresses that were checked, and responses are capped. Every failure is classified as transient, permanent, security or configuration. The `DeliverySucceeded` and `DeliveryAttemptFailed` events fire after commit.
+- **Not releasable yet:** the check that stops requests to internal addresses is an interim version, and `security.allowed_cidrs` and `security.extra_blocked_cidrs` are not applied. Signing with the previous secret during a rotation is not done yet either.
+- A `toxiproxy` service in `docker-compose.test.yml`.
 
 ### Removed
 

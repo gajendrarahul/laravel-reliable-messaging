@@ -7,7 +7,7 @@
 | **Domain** | `Domain\*` | PHP standard library, other `Domain\*` | Laravel (`Illuminate\*`), Eloquent, PDO, Guzzle/PSR-18, Redis, Artisan, `Infrastructure\*`, `Application\*`, `Laravel\*` |
 | **Contracts** | `Contracts\*`, `Events\*` | `Domain\*` | Everything else |
 | **Application** | `Application\*` | `Contracts\*`, `Domain\*`, `Events\*`, PSR-3 `LoggerInterface` | any `Illuminate\*` class (events go through the `EventPublisher` contract, transactions through `TransactionRunner`), `Infrastructure\*`, `Laravel\*`, SQL strings |
-| **Infrastructure** | `Infrastructure\*` | Everything above, plus `Illuminate\Database\*` (query builder, Connection), `Illuminate\Contracts\Encryption\*`, Guzzle, `Illuminate\Redis\*` | `Laravel\*`, `Application\*` (except implementing its contracts) |
+| **Infrastructure** | `Infrastructure\*` | Everything above, plus `Illuminate\Database\*` (query builder, Connection), `Illuminate\Contracts\Encryption\*`, Guzzle and the PSR-7 interfaces it brings (`Psr\Http\*`), `Illuminate\Redis\*` | `Laravel\*`, `Application\*` (except implementing its contracts) |
 | **Integration** | `Laravel\*`, `Testing\*` | Everything | n/a |
 
 "Core domain must not depend on HTTP clients, Redis, Artisan, Eloquent or database-specific SQL" (brief §7) is enforced at two levels: the Domain layer depends on nothing external at all, and the Application layer depends only on contracts.

@@ -43,7 +43,7 @@ These are specifications only. Commands are implemented in the phases noted.
 
 **Tenant behavior:** shared mode claims across tenants unless filtered. Separate mode does round-robin over `tenants()` (see [separate-database](../tenancy/separate-database.md)).
 **Expected output:** start banner (worker id, driver, server version, tenancy mode, options). `-v` adds one line per delivery: `delivered|retry|dead|deferred|stale d=<id8> e=<id8> a=<n> <status> <ms>ms`. A summary on stop.
-**Failure behavior:** a capability failure at start exits 3. Configuration invalid, bad options, or no transport bound (until HTTP delivery ships in P5) exits 2. More than `delivery.max_consecutive_internal_errors` internal errors in a row exits 1. Lost database connection: retry the connection with backoff (1, 2, 4 … 30 s) while logging ERROR, and exit 1 after `--db-retry-limit` (default 0 = forever). A per-tenant failure in separate mode skips the tenant with backoff.
+**Failure behavior:** a capability failure at start exits 3. Configuration invalid (including an unreadable `http.ca_bundle`), bad options, or a PHP without the curl extension exits 2. More than `delivery.max_consecutive_internal_errors` internal errors in a row exits 1. Lost database connection: retry the connection with backoff (1, 2, 4 … 30 s) while logging ERROR, and exit 1 after `--db-retry-limit` (default 0 = forever). A per-tenant failure in separate mode skips the tenant with backoff.
 **Operational safety:** safe to run any number of instances. SIGTERM finishes the current attempt and releases unstarted items. Recommended supervisor `stopwaitsecs` ≥ `timeout + connect_timeout + 10` (30 s with the defaults).
 
 ## inbox:work (P8)
