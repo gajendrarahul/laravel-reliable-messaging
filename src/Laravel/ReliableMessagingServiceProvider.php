@@ -20,6 +20,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantContextResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantDatabaseManager;
 use Gajendrarahul\ReliableMessaging\Contracts\TransactionRunner;
 use Gajendrarahul\ReliableMessaging\Contracts\WakeupNotifier;
+use Gajendrarahul\ReliableMessaging\Domain\Endpoint\EndpointPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageContextStack;
 use Gajendrarahul\ReliableMessaging\Domain\Message\PayloadPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Clock;
@@ -149,6 +150,19 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             $app->make(StringEncrypter::class),
         ));
         $this->app->bind(SecretGenerator::class, RandomSecretGenerator::class);
+
+        $this->app->bind(EndpointPolicy::class, static function (Application $app): EndpointPolicy {
+            $settings = $app->make(Settings::class);
+
+            return new EndpointPolicy(
+                $settings->allowInsecureHttp,
+                $settings->allowedPorts,
+                $settings->httpTimeoutSeconds,
+                $settings->httpConnectTimeoutSeconds,
+                $settings->leaseSeconds,
+                $settings->leaseSafetyMargin,
+            );
+        });
     }
 
     private function registerRecording(): void

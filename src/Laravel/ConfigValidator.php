@@ -12,7 +12,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
 
 /**
- * Validates the database, tenancy and recording settings. Later phases add theirs.
+ * Validates the database, tenancy, recording and endpoint settings. Later phases add theirs.
  *
  * Laravel merges published config only at the top level, so a deleted nested
  * key is reported by name and never silently defaulted.
@@ -79,6 +79,23 @@ final class ConfigValidator
             throw InvalidConfiguration::forKey('outbox.max_payload_bytes', 'must be at most '.self::MAX_PAYLOAD_BYTES.'.');
         }
 
+        $timeout = $this->integer($config, 'http.timeout_seconds', 1);
+        $connectTimeout = $this->integer($config, 'http.connect_timeout_seconds', 1);
+        $leaseSeconds = $this->integer($config, 'delivery.lease_seconds', 1);
+        $margin = $this->integer($config, 'delivery.lease_safety_margin', 0);
+
+        if ($leaseSeconds < $timeout + $connectTimeout + $margin) {
+            throw InvalidConfiguration::forKey(
+                'delivery.lease_seconds',
+                'must be at least http.connect_timeout_seconds + http.timeout_seconds + delivery.lease_safety_margin.',
+            );
+        }
+
+        $maxAttempts = $this->integer($config, 'retry.max_attempts', 1);
+        if ($maxAttempts > 50) {
+            throw InvalidConfiguration::forKey('retry.max_attempts', 'must be at most 50.');
+        }
+
         return new Settings(
             connection: $connection,
             tablePrefix: $prefix,
@@ -96,6 +113,14 @@ final class ConfigValidator
             maxPayloadBytes: $maxPayloadBytes,
             maxMetadataBytes: $this->integer($config, 'outbox.max_metadata_bytes', 1),
             includeTenantIdInEnvelope: $this->boolean($config, 'security.include_tenant_id_in_envelope'),
+            httpTimeoutSeconds: $timeout,
+            httpConnectTimeoutSeconds: $connectTimeout,
+            leaseSeconds: $leaseSeconds,
+            leaseSafetyMargin: $margin,
+            maxAttempts: $maxAttempts,
+            allowInsecureHttp: $this->boolean($config, 'security.allow_insecure_http'),
+            allowedPorts: $this->ports($config, 'security.allowed_ports'),
+            secretRotationOverlapSeconds: $this->integer($config, 'security.secret_rotation_overlap_seconds', 0),
         );
     }
 
@@ -129,6 +154,24 @@ final class ConfigValidator
         }
 
         return $value;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $config
+     * @return list<int>
+     */
+    private function ports(array $config, string $key): array
+    {
+        $value = $this->value($config, $key);
+        $ports = is_array($value)
+            ? array_values(array_filter($value, static fn (mixed $port): bool => is_int($port) && $port >= 1 && $port <= 65535))
+            : [];
+
+        if (! is_array($value) || $ports === [] || count($ports) !== count($value)) {
+            throw InvalidConfiguration::forKey($key, 'must be a list of port numbers.');
+        }
+
+        return $ports;
     }
 
     /**

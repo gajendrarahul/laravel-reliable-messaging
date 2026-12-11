@@ -10,6 +10,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
 final readonly class Settings
 {
     /**
+     * @param  list<int>  $allowedPorts
      * @param  class-string|null  $contextResolver
      * @param  class-string|null  $connectionResolver
      * @param  class-string|null  $databaseManager
@@ -31,5 +32,13 @@ final readonly class Settings
         public int $maxPayloadBytes,
         public int $maxMetadataBytes,
         public bool $includeTenantIdInEnvelope,
+        public int $httpTimeoutSeconds,
+        public int $httpConnectTimeoutSeconds,
+        public int $leaseSeconds,
+        public int $leaseSafetyMargin,
+        public int $maxAttempts,
+        public bool $allowInsecureHttp,
+        public array $allowedPorts,
+        public int $secretRotationOverlapSeconds,
     ) {}
 }
