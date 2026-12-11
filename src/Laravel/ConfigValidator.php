@@ -7,12 +7,13 @@ namespace Gajendrarahul\ReliableMessaging\Laravel;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantConnectionResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantContextResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantDatabaseManager;
+use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidConfiguration;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
 
 /**
- * Validates the database, tenancy, recording and endpoint settings. Later phases add theirs.
+ * Validates the database, tenancy, recording, endpoint and worker settings. Later phases add theirs.
  *
  * Laravel merges published config only at the top level, so a deleted nested
  * key is reported by name and never silently defaulted.
@@ -96,6 +97,17 @@ final class ConfigValidator
             throw InvalidConfiguration::forKey('retry.max_attempts', 'must be at most 50.');
         }
 
+        $batchSize = $this->integer($config, 'delivery.batch_size', 1);
+        if ($batchSize > ClaimRequest::MAX_BATCH) {
+            throw InvalidConfiguration::forKey('delivery.batch_size', 'must be at most '.ClaimRequest::MAX_BATCH.'.');
+        }
+
+        $minSleep = $this->integer($config, 'delivery.poll_min_sleep_ms', 1);
+        $maxSleep = $this->integer($config, 'delivery.poll_max_sleep_ms', 1);
+        if ($maxSleep < $minSleep) {
+            throw InvalidConfiguration::forKey('delivery.poll_max_sleep_ms', 'must not be smaller than delivery.poll_min_sleep_ms.');
+        }
+
         return new Settings(
             connection: $connection,
             tablePrefix: $prefix,
@@ -121,8 +133,14 @@ final class ConfigValidator
             allowInsecureHttp: $this->boolean($config, 'security.allow_insecure_http'),
             allowedPorts: $this->ports($config, 'security.allowed_ports'),
             secretRotationOverlapSeconds: $this->integer($config, 'security.secret_rotation_overlap_seconds', 0),
+            batchSize: $batchSize,
+            pollMinSleepMs: $minSleep,
+            pollMaxSleepMs: $maxSleep,
+            recoveryIntervalSeconds: $this->integer($config, 'delivery.recovery_interval_seconds', 0),
             recoveryBatch: $this->integer($config, 'delivery.recovery_batch', 1),
             endpointDisabledDeferSeconds: $this->integer($config, 'delivery.endpoint_disabled_defer_seconds', 1),
+            idleDisconnectSeconds: $this->integer($config, 'delivery.idle_disconnect_seconds', 1),
+            maxConsecutiveInternalErrors: $this->integer($config, 'delivery.max_consecutive_internal_errors', 1),
             retryInitialDelaySeconds: $this->integer($config, 'retry.initial_delay_seconds', 1),
         );
     }

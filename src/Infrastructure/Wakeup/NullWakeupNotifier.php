@@ -11,4 +11,11 @@ use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 final class NullWakeupNotifier implements WakeupNotifier
 {
     public function notify(TenantContext $tenant): void {}
+
+    public function wait(?array $tenantIds, int $milliseconds): ?string
+    {
+        usleep($milliseconds * 1000);
+
+        return null;
+    }
 }

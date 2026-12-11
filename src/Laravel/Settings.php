@@ -40,8 +40,14 @@ final readonly class Settings
         public bool $allowInsecureHttp,
         public array $allowedPorts,
         public int $secretRotationOverlapSeconds,
+        public int $batchSize,
+        public int $pollMinSleepMs,
+        public int $pollMaxSleepMs,
+        public int $recoveryIntervalSeconds,
         public int $recoveryBatch,
         public int $endpointDisabledDeferSeconds,
+        public int $idleDisconnectSeconds,
+        public int $maxConsecutiveInternalErrors,
         public int $retryInitialDelaySeconds,
     ) {}
 }

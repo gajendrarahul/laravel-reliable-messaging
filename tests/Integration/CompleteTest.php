@@ -6,6 +6,7 @@ namespace Gajendrarahul\ReliableMessaging\Tests\Integration;
 
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryResult;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\CompletionCommand;
+use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportResult;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportResultKind;
 use Gajendrarahul\ReliableMessaging\Events\Outbox\StaleLeaseResultDiscarded;
@@ -117,6 +118,24 @@ final class CompleteTest extends DispatchTestCase
         self::assertSame('in_flight', $this->delivery($db, $id)['status']);
     }
 
+    /** Invariant C2: no row lock is held while waiting for the network. */
+    #[DataProvider('engines')]
+    public function test_nothing_is_sent_inside_a_transaction(string $server): void
+    {
+        $db = $this->dispatchDatabase($server);
+        $this->pending($db, 3);
+        $levels = [];
+        $this->transport->using(function () use ($db, &$levels): null {
+            $levels[] = [$db->transactionLevel(), $db->getPdo()->inTransaction()];
+
+            return null;
+        });
+
+        $this->work();
+
+        self::assertSame(array_fill(0, 3, [0, false]), $levels);
+    }
+
     #[DataProvider('engines')]
     public function test_the_request_carries_the_envelope_and_its_identifiers(string $server): void
     {
@@ -134,5 +153,19 @@ final class CompleteTest extends DispatchTestCase
         self::assertSame('order.placed', $request->headers['webhook-event-type']);
         self::assertStringContainsString('"id":"'.$message.'"', $request->body);
         self::assertSame([5, 15], [$request->connectTimeoutSeconds, $request->timeoutSeconds]);
+    }
+
+    /** The lease may have been shortened after the endpoint was saved. */
+    #[DataProvider('engines')]
+    public function test_a_timeout_that_no_longer_fits_the_lease_is_cut(string $server): void
+    {
+        $db = $this->dispatchDatabase($server);
+        $endpoint = $this->insertEndpoint($db, ['timeout_seconds' => 60]);
+        $this->pending($db, 2, endpoint: $endpoint);
+
+        $this->work();
+
+        self::assertSame([25, 25], array_map(static fn (TransportRequest $r): int => $r->timeoutSeconds, $this->transport->requests()));
+        self::assertCount(1, array_keys($this->logger->lines, 'warning messaging.endpoint.timeout_clamped', true));
     }
 }

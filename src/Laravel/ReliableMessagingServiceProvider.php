@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Gajendrarahul\ReliableMessaging\Laravel;
 
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\LeaseRecovery;
+use Gajendrarahul\ReliableMessaging\Application\Dispatch\OutboxWorker;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\RecoveryRunner;
 use Gajendrarahul\ReliableMessaging\Application\Endpoints\EndpointManager;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\AttemptCompletion;
@@ -76,6 +77,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\NullTenantDatabaseMan
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\SingleTenantResolver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\TenantScope;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Wakeup\NullWakeupNotifier;
+use Gajendrarahul\ReliableMessaging\Laravel\Console\OutboxWorkCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\RecoverExpiredCommand;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Encryption\StringEncrypter;
@@ -124,7 +126,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             $this->publishes($this->migrations(''), self::MIGRATIONS_PUBLISH_TAG);
             $this->publishes($this->migrations('optional/'), self::TENANT_INDEX_PUBLISH_TAG);
 
-            $this->commands([RecoverExpiredCommand::class]);
+            $this->commands([OutboxWorkCommand::class, RecoverExpiredCommand::class]);
         }
     }
 
@@ -273,7 +275,8 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
     }
 
     /**
-     * What workers need.
+     * What workers need. No transport is bound here: until one exists,
+     * outbox:work refuses to start rather than pretend to deliver.
      */
     private function registerDispatch(): void
     {
@@ -354,6 +357,32 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             $app->make(LoggerInterface::class),
             $app->make(Settings::class)->recoveryBatch,
         ));
+
+        $this->app->bind(OutboxWorker::class, static function (Application $app): OutboxWorker {
+            $settings = $app->make(Settings::class);
+
+            return new OutboxWorker(
+                $settings->tenancyMode,
+                self::connectionName($app, $settings),
+                $app->make(ClaimStrategyFactory::class),
+                $app->make(WorkerDatabase::class),
+                $app->make(TenantActivation::class),
+                $app->make(TenantConnectionResolver::class),
+                $app->make(TenantDatabaseManager::class),
+                $app->make(LeaseRecovery::class),
+                $app->make(DeliveryPipeline::class),
+                $app->make(DeliveryRepository::class),
+                $app->make(WakeupNotifier::class),
+                $app->make(EventPublisher::class),
+                $app->make(Clock::class),
+                $app->make(LoggerInterface::class),
+                $settings->leaseSeconds,
+                $settings->recoveryBatch,
+                $settings->failedTenantBackoffSeconds,
+                $settings->idleDisconnectSeconds,
+                $settings->maxConsecutiveInternalErrors,
+            );
+        });
 
         $this->app->bind(RecoveryRunner::class, static function (Application $app): RecoveryRunner {
             $settings = $app->make(Settings::class);

@@ -6,13 +6,13 @@ namespace Gajendrarahul\ReliableMessaging\Tests\Failure;
 
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryPlanner;
 use Gajendrarahul\ReliableMessaging\Tests\Support\AfterPlanning;
-use Gajendrarahul\ReliableMessaging\Tests\Support\EndpointTestCase;
+use Gajendrarahul\ReliableMessaging\Tests\Support\DispatchTestCase;
 use Gajendrarahul\ReliableMessaging\Tests\Support\SampleEvent;
 use Gajendrarahul\ReliableMessaging\Tests\Support\WorkerProcesses;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /** An endpoint is archived while a message for it is being recorded. */
-final class ArchiveDuringRecordingTest extends EndpointTestCase
+final class ArchiveDuringRecordingTest extends DispatchTestCase
 {
     #[DataProvider('engines')]
     public function test_an_archive_waits_for_an_open_recording_and_then_cancels_its_delivery(string $server): void
@@ -36,13 +36,13 @@ final class ArchiveDuringRecordingTest extends EndpointTestCase
     /**
      * The one ordering that leaves a pending delivery behind: the archive commits
      * after planning has read the endpoint and before the delivery is inserted.
-     * The documented remedy is that sending checks for an archived endpoint and
-     * cancels (message-lifecycle.md, section 2), which Phase 5 builds.
+     * The worker checks for an archived endpoint before sending, and cancels
+     * (message-lifecycle.md, section 2).
      */
     #[DataProvider('engines')]
-    public function test_an_archive_between_planning_and_insert_leaves_a_delivery_for_the_sender_to_cancel(string $server): void
+    public function test_an_archive_between_planning_and_insert_leaves_a_delivery_that_the_worker_cancels(string $server): void
     {
-        $db = $this->recordingDatabase($server);
+        $db = $this->dispatchDatabase($server);
         $endpoint = $this->createEndpoint()->id->value;
         $planner = $this->application()->make(DeliveryPlanner::class);
         $this->application()->instance(DeliveryPlanner::class, new AfterPlanning($planner, function () use ($server, $endpoint): void {
@@ -53,5 +53,11 @@ final class ArchiveDuringRecordingTest extends EndpointTestCase
 
         self::assertSame(['pending'], $db->table('outbox_deliveries')->pluck('status')->all());
         self::assertNotNull($db->table('webhook_endpoints')->where('id', $endpoint)->value('archived_at'));
+
+        $this->work();
+
+        self::assertSame(['cancelled'], $db->table('outbox_deliveries')->pluck('status')->all());
+        self::assertSame(['completed'], $db->table('outbox_messages')->pluck('status')->all());
+        self::assertSame([], $this->transport->requests());
     }
 }

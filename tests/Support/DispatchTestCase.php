@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace Gajendrarahul\ReliableMessaging\Tests\Support;
 
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\LeaseRecovery;
+use Gajendrarahul\ReliableMessaging\Application\Dispatch\OutboxWorker;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\RecoveryCounts;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\RecoveryRequest;
+use Gajendrarahul\ReliableMessaging\Application\Dispatch\StopSignal;
+use Gajendrarahul\ReliableMessaging\Application\Dispatch\WorkerOptions;
+use Gajendrarahul\ReliableMessaging\Application\Dispatch\WorkerSummary;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryPipeline;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryReport;
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
@@ -149,6 +153,16 @@ abstract class DispatchTestCase extends EndpointTestCase
     protected function recover(?RecoveryRequest $request = null): RecoveryCounts
     {
         return $this->application()->make(LeaseRecovery::class)->recover($this->tenant(), $request ?? new RecoveryRequest(100));
+    }
+
+    /** Runs a worker in this process until it has nothing left to do. */
+    protected function work(?WorkerOptions $options = null, ?StopSignal $stop = null): WorkerSummary
+    {
+        // PHPUnit itself uses more than the default memory limit.
+        return $this->application()->make(OutboxWorker::class)->run(
+            $options ?? new WorkerOptions(memoryMb: 4096, stopWhenEmpty: true),
+            $stop ?? new StopSignal,
+        );
     }
 
     /**
