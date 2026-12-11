@@ -11,6 +11,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Message\MessageRecord;
 use Gajendrarahul\ReliableMessaging\Domain\Security\SigningSecret;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\Classification;
+use Gajendrarahul\ReliableMessaging\Domain\Transport\Destination;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\FailureCode;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportResult;
 
@@ -42,6 +43,8 @@ final class DeliveryState
     public array $secrets = [];
 
     public ?int $secretVersion = null;
+
+    public ?Destination $destination = null;
 
     /** Set when something rules out sending at all. */
     public ?FailureCode $refusal = null;
@@ -88,6 +91,11 @@ final class DeliveryState
     public function timestamp(): int
     {
         return $this->timestamp ?? throw new \LogicException('The request has not been built.');
+    }
+
+    public function destination(): Destination
+    {
+        return $this->destination ?? throw new \LogicException('The destination has not been checked.');
     }
 
     public function result(): TransportResult

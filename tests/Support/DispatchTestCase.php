@@ -15,6 +15,7 @@ use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryPipeline;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryReport;
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
+use Gajendrarahul\ReliableMessaging\Contracts\DnsResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\EventPublisher;
 use Gajendrarahul\ReliableMessaging\Contracts\SecretCipher;
 use Gajendrarahul\ReliableMessaging\Contracts\TransportDriver;
@@ -24,6 +25,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimTarget;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\LeasedDelivery;
 use Gajendrarahul\ReliableMessaging\Domain\Security\SigningSecret;
 use Gajendrarahul\ReliableMessaging\Testing\FakeTransport;
+use Gajendrarahul\ReliableMessaging\Testing\StaticDnsResolver;
 use Illuminate\Database\Connection;
 use Psr\Log\LoggerInterface;
 use Ramsey\Uuid\Uuid;
@@ -45,6 +47,8 @@ abstract class DispatchTestCase extends EndpointTestCase
 
     protected RecordingLogger $logger;
 
+    protected StaticDnsResolver $dns;
+
     protected function defineEnvironment($app): void
     {
         // Endpoint secrets are encrypted with the application key.
@@ -64,6 +68,8 @@ abstract class DispatchTestCase extends EndpointTestCase
         $this->transport = new FakeTransport;
         $this->events = new RecordingEventPublisher;
         $this->logger = new RecordingLogger;
+        $this->dns = new StaticDnsResolver;
+        $this->application()->instance(DnsResolver::class, $this->dns);
         $this->application()->instance(TransportDriver::class, $this->transport);
         $this->application()->instance(EventPublisher::class, $this->events);
         $this->application()->instance(LoggerInterface::class, $this->logger);

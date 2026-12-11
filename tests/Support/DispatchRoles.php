@@ -11,6 +11,7 @@ use Gajendrarahul\ReliableMessaging\Application\Dispatch\StopSignal;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\WorkerOptions;
 use Gajendrarahul\ReliableMessaging\Contracts\AttemptRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
+use Gajendrarahul\ReliableMessaging\Contracts\DnsResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\TransportDriver;
 use Gajendrarahul\ReliableMessaging\Contracts\WorkerDatabase;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\AttemptRecord;
@@ -20,6 +21,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Delivery\LeasedDelivery;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportRequest;
 use Gajendrarahul\ReliableMessaging\Testing\FakeTransport;
+use Gajendrarahul\ReliableMessaging\Testing\StaticDnsResolver;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
@@ -178,6 +180,7 @@ final class DispatchRoles
         });
 
         $this->app->instance(TransportDriver::class, $transport);
+        $this->app->instance(DnsResolver::class, new StaticDnsResolver);
 
         return $transport;
     }

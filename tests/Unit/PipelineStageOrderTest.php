@@ -12,6 +12,7 @@ use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Classify;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Complete;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\EndpointGate;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\LoadDeliveryContext;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\ResolveDestination;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Send;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Sign;
 use Gajendrarahul\ReliableMessaging\Contracts\TransportDriver;
@@ -29,7 +30,7 @@ final class PipelineStageOrderTest extends TestCase
         config()->set('app.key', 'base64:'.base64_encode(str_repeat('k', 32)));
 
         self::assertSame(
-            [LoadDeliveryContext::class, EndpointGate::class, CircuitGate::class, BeginAttempt::class, BuildRequest::class, Sign::class, Send::class, Classify::class, Complete::class],
+            [LoadDeliveryContext::class, EndpointGate::class, CircuitGate::class, BeginAttempt::class, BuildRequest::class, Sign::class, ResolveDestination::class, Send::class, Classify::class, Complete::class],
             $this->application()->make(DeliveryPipeline::class)->stages(),
         );
     }

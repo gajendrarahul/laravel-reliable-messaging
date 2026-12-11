@@ -18,6 +18,7 @@ use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Classify;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Complete;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\EndpointGate;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\LoadDeliveryContext;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\ResolveDestination;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Send;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Sign;
 use Gajendrarahul\ReliableMessaging\Application\Recording\DbDeliveryPlanner;
@@ -31,6 +32,8 @@ use Gajendrarahul\ReliableMessaging\Contracts\CircuitBreaker;
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryPlanner;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
+use Gajendrarahul\ReliableMessaging\Contracts\DestinationGuard;
+use Gajendrarahul\ReliableMessaging\Contracts\DnsResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\EndpointRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\EventPublisher;
 use Gajendrarahul\ReliableMessaging\Contracts\HostTransaction;
@@ -79,9 +82,11 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbMessa
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Id\RamseyIdGenerator;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Redis\RedisWakeupNotifier;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Security\BasicDestinationGuard;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\HmacSha256Signer;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\LaravelSecretCipher;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\SecretGenerator as RandomSecretGenerator;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Security\SystemDnsResolver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Serialization\JsonMessageSerializer;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\ConfigTenantConnectionResolver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\ConnectionIdentityCheck;
@@ -200,6 +205,14 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
         ));
         $this->app->bind(SecretGenerator::class, RandomSecretGenerator::class);
         $this->app->bind(SignatureSigner::class, HmacSha256Signer::class);
+        $this->app->bind(DnsResolver::class, SystemDnsResolver::class);
+
+        // Interim: replaced by the full SSRF guard before any release.
+        $this->app->bind(DestinationGuard::class, static function (Application $app): DestinationGuard {
+            $settings = $app->make(Settings::class);
+
+            return new BasicDestinationGuard($app->make(DnsResolver::class), $settings->allowInsecureHttp, $settings->allowedPorts);
+        });
 
         $this->app->bind(EndpointPolicy::class, static function (Application $app): EndpointPolicy {
             $settings = $app->make(Settings::class);
@@ -354,6 +367,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 new BeginAttempt($app->make(DeliveryRepository::class), $settings->leaseSeconds),
                 new BuildRequest($app->make(MessageSerializer::class), $app->make(Clock::class), $settings->httpUserAgent),
                 new Sign($app->make(EndpointRepository::class), $app->make(SecretCipher::class), $app->make(SignatureSigner::class)),
+                new ResolveDestination($app->make(DestinationGuard::class)),
                 new Send(
                     $app->make(TransportDriver::class),
                     new EffectiveTimeouts(

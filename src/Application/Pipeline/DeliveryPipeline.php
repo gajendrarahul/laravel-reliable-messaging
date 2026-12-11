@@ -11,6 +11,7 @@ use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Classify;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Complete;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\EndpointGate;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\LoadDeliveryContext;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\ResolveDestination;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Send;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Sign;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Stage;
@@ -39,6 +40,7 @@ final class DeliveryPipeline
         private readonly BeginAttempt $begin,
         BuildRequest $build,
         Sign $sign,
+        ResolveDestination $resolve,
         Send $send,
         Classify $classify,
         Complete $complete,
@@ -46,7 +48,7 @@ final class DeliveryPipeline
         private readonly WorkerDatabase $database,
         private readonly LoggerInterface $logger,
     ) {
-        $this->stages = [$load, $gate, $circuit, $begin, $build, $sign, $send, $classify, $complete];
+        $this->stages = [$load, $gate, $circuit, $begin, $build, $sign, $resolve, $send, $classify, $complete];
     }
 
     /**
