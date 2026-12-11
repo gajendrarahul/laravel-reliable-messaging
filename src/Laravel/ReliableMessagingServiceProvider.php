@@ -69,6 +69,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
         $this->registerDatabase();
         $this->registerTenancy();
         $this->registerRecording();
+        $this->app->scoped(MessagingManager::class);
     }
 
     public function boot(): void
