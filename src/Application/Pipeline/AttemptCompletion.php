@@ -53,7 +53,7 @@ final class AttemptCompletion
     {
         $delivery = $state->delivery;
         $httpStatus = $state->result?->httpStatus;
-        $decision = $this->retries->decide(new RetryContext($state->attempt(), $delivery->maxAttempts, $class));
+        $decision = $this->retries->decide(new RetryContext($state->attempt(), $delivery->maxAttempts, $class, $state->retryAfterSeconds));
 
         $command = $decision->delaySeconds === null
             ? CompletionCommand::deadLetter($delivery->id, $delivery->lease, $class, $code, $httpStatus)
@@ -80,6 +80,9 @@ final class AttemptCompletion
             httpStatus: $state->result?->httpStatus,
             durationMs: $state->result?->durationMs,
             errorMessage: $errorMessage,
+            responseExcerpt: $state->responseExcerpt,
+            secretVersion: $state->secretVersion,
+            retryAfterSeconds: $state->retryAfterSeconds,
         );
     }
 

@@ -25,5 +25,11 @@ final readonly class AttemptRecord
         public ?int $durationMs = null,
         /** Must already be free of secrets and payload contents. */
         public ?string $errorMessage = null,
+        /** The start of the response body, already redacted. */
+        public ?string $responseExcerpt = null,
+        /** The version of the secret the request was signed with. */
+        public ?int $secretVersion = null,
+        /** What the receiver's Retry-After header asked for. */
+        public ?int $retryAfterSeconds = null,
     ) {}
 }

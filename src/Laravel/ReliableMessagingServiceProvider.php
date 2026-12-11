@@ -12,6 +12,7 @@ use Gajendrarahul\ReliableMessaging\Application\Pipeline\AttemptCompletion;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryPipeline;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\EffectiveTimeouts;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\BeginAttempt;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Classify;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Complete;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\EndpointGate;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\LoadDeliveryContext;
@@ -46,9 +47,12 @@ use Gajendrarahul\ReliableMessaging\Contracts\WorkerDatabase;
 use Gajendrarahul\ReliableMessaging\Domain\Endpoint\EndpointPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageContextStack;
 use Gajendrarahul\ReliableMessaging\Domain\Message\PayloadPolicy;
+use Gajendrarahul\ReliableMessaging\Domain\Security\BasicRedactor;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Clock;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\IdGenerator;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
+use Gajendrarahul\ReliableMessaging\Domain\Transport\ResponseClassifier;
+use Gajendrarahul\ReliableMessaging\Domain\Transport\RetryAfterParser;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Clock\SystemClock;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Capabilities\CapabilityDetector;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Capabilities\DbServerInfoProvider;
@@ -347,6 +351,14 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                         $settings->leaseSafetyMargin,
                         $logger,
                     ),
+                ),
+                new Classify(
+                    new ResponseClassifier,
+                    new RetryAfterParser,
+                    new BasicRedactor,
+                    $app->make(Clock::class),
+                    $logger,
+                    $settings->httpExcerptBytes,
                 ),
                 new Complete($completion),
                 $completion,

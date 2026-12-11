@@ -6,6 +6,7 @@ namespace Gajendrarahul\ReliableMessaging\Tests\Unit;
 
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryPipeline;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\BeginAttempt;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Classify;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Complete;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\EndpointGate;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\LoadDeliveryContext;
@@ -22,7 +23,7 @@ final class PipelineStageOrderTest extends TestCase
         $this->application()->instance(TransportDriver::class, new FakeTransport);
 
         self::assertSame(
-            [LoadDeliveryContext::class, EndpointGate::class, BeginAttempt::class, Send::class, Complete::class],
+            [LoadDeliveryContext::class, EndpointGate::class, BeginAttempt::class, Send::class, Classify::class, Complete::class],
             $this->application()->make(DeliveryPipeline::class)->stages(),
         );
     }

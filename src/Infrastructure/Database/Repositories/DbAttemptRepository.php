@@ -38,9 +38,12 @@ final class DbAttemptRepository implements AttemptRepository
             'failure_code' => $attempt->failureCode,
             'http_status' => $attempt->httpStatus,
             'duration_ms' => $attempt->durationMs,
+            'retry_after_seconds' => $attempt->retryAfterSeconds,
+            'response_excerpt' => $attempt->responseExcerpt,
             'error_message' => $attempt->errorMessage === null ? null : mb_substr($attempt->errorMessage, 0, self::MAX_ERROR_MESSAGE, 'UTF-8'),
             'worker_id' => $attempt->workerId,
             'endpoint_config_version' => $attempt->endpointConfigVersion,
+            'secret_version' => $attempt->secretVersion,
         ];
 
         // started_at and next_available_at come from the delivery as it now stands.

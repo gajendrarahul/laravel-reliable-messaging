@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Gajendrarahul\ReliableMessaging\Application\Pipeline;
 
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\BeginAttempt;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Classify;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Complete;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\EndpointGate;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\LoadDeliveryContext;
@@ -33,12 +34,13 @@ final class DeliveryPipeline
         EndpointGate $gate,
         private readonly BeginAttempt $begin,
         Send $send,
+        Classify $classify,
         Complete $complete,
         private readonly AttemptCompletion $completion,
         private readonly WorkerDatabase $database,
         private readonly LoggerInterface $logger,
     ) {
-        $this->stages = [$load, $gate, $begin, $send, $complete];
+        $this->stages = [$load, $gate, $begin, $send, $classify, $complete];
     }
 
     /**

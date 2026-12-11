@@ -77,7 +77,7 @@ final class CompleteTest extends DispatchTestCase
         $row = $this->delivery($db, $id);
         self::assertSame('dead_lettered', $row['status']);
         self::assertNotNull($row['dead_lettered_at']);
-        self::assertSame('timeout', $row['last_failure_code']);
+        self::assertSame('request_timeout', $row['last_failure_code']);
         self::assertEquals([1, 2], array_column($this->attempts($db, $id), 'attempt_number'));
         self::assertSame('dead_lettered', $this->messageStatusOf($db, $id));
     }

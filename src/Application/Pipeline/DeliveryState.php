@@ -7,10 +7,16 @@ namespace Gajendrarahul\ReliableMessaging\Application\Pipeline;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\LeasedDelivery;
 use Gajendrarahul\ReliableMessaging\Domain\Endpoint\EndpointView;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageRecord;
+use Gajendrarahul\ReliableMessaging\Domain\Security\SigningSecret;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
+use Gajendrarahul\ReliableMessaging\Domain\Transport\Classification;
+use Gajendrarahul\ReliableMessaging\Domain\Transport\FailureCode;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportResult;
 
-/** What the stages have learned about one delivery so far. */
+/**
+ * What the stages have learned about one delivery so far. It lives only as long
+ * as one run of the pipeline, and so does anything secret in it.
+ */
 final class DeliveryState
 {
     public ?MessageRecord $message = null;
@@ -20,7 +26,29 @@ final class DeliveryState
     /** The attempt number, once the attempt has begun. */
     public ?int $attempt = null;
 
+    /** @var array<string, string> */
+    public array $headers = [];
+
+    /** @var list<SigningSecret> kept only so they can be removed from the response */
+    public array $secrets = [];
+
+    public ?int $secretVersion = null;
+
+    /** Set when something rules out sending at all. */
+    public ?FailureCode $refusal = null;
+
     public ?TransportResult $result = null;
+
+    /** Why the attempt failed; null after classification means it succeeded. */
+    public ?Classification $failure = null;
+
+    public ?int $retryAfterSeconds = null;
+
+    /** Redacted, safe to store. */
+    public ?string $responseExcerpt = null;
+
+    /** Redacted, safe to store. */
+    public ?string $errorMessage = null;
 
     public function __construct(
         public readonly TenantContext $tenant,
