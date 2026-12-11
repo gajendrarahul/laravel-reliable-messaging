@@ -10,7 +10,7 @@ deptrac:
     - name: Contracts
       collectors:
         - type: classLike
-          value: ^Gajendrarahul\\ReliableMessaging\\(Contracts|Events)\\
+          value: ^Gajendrarahul\\ReliableMessaging\\(Contracts|Events|Support)\\
     - name: Application
       collectors:
         - type: classLike
