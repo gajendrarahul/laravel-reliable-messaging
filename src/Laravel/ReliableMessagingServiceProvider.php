@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Laravel;
 
+use Gajendrarahul\ReliableMessaging\Application\Endpoints\EndpointManager;
 use Gajendrarahul\ReliableMessaging\Application\Recording\DbOutboxRecorder;
 use Gajendrarahul\ReliableMessaging\Application\Recording\EmptyDeliveryPlanner;
 use Gajendrarahul\ReliableMessaging\Application\Recording\RecordingConnection;
@@ -198,6 +199,21 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 static fn (): string => $settings->connection ?? (string) $database->getDefaultConnection(),
             );
         });
+
+        $this->app->bind(EndpointManager::class, static fn (Application $app): EndpointManager => new EndpointManager(
+            $app->make(TransactionRunner::class),
+            $app->make(RecordingConnection::class),
+            $app->make(EndpointRepository::class),
+            $app->make(DeliveryRepository::class),
+            $app->make(MessageRepository::class),
+            $app->make(AuditLog::class),
+            $app->make(EndpointPolicy::class),
+            $app->make(SecretCipher::class),
+            $app->make(SecretGenerator::class),
+            $app->make(IdGenerator::class),
+            $app->make(Clock::class),
+            $app->make(Settings::class)->secretRotationOverlapSeconds,
+        ));
 
         // Scoped, because it holds the scoped tenant resolver and context stack.
         $this->app->scoped(OutboxRecorder::class, static function (Application $app): OutboxRecorder {

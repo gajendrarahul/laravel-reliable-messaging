@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Laravel;
 
+use Gajendrarahul\ReliableMessaging\Application\Endpoints\EndpointManager;
 use Gajendrarahul\ReliableMessaging\Application\Recording\RecordingConnection;
 use Gajendrarahul\ReliableMessaging\Contracts\OutboxableEvent;
 use Gajendrarahul\ReliableMessaging\Contracts\OutboxRecorder;
@@ -33,6 +34,12 @@ final class MessagingManager
     public function record(OutboxableEvent $event, ?RecordOptions $options = null): RecordedMessage
     {
         return $this->app->make(OutboxRecorder::class)->record($event, $options);
+    }
+
+    /** Create, change and remove the webhook endpoints messages are delivered to. */
+    public function endpoints(): EndpointManager
+    {
+        return $this->app->make(EndpointManager::class);
     }
 
     /**

@@ -48,7 +48,7 @@ $endpoint = Messaging::endpoints()->create($tenant, new EndpointDefinition(
     url: 'https://erp.example.com/hooks/lrm',
     eventTypes: ['order.*', 'invoice.paid'],
     timeoutSeconds: null,                 // use default
-));
+), actor: 'user:42');
 $endpoint->secret;                         // plaintext "whsec_…" returned ONCE at creation; never retrievable again
 Messaging::endpoints()->rotateSecret($tenant, $endpoint->id, overlapSeconds: 86400, actor: 'user:42');
 Messaging::endpoints()->disable($tenant, $endpoint->id, actor: 'user:42');

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Laravel\Facades;
 
+use Gajendrarahul\ReliableMessaging\Application\Endpoints\EndpointManager;
 use Gajendrarahul\ReliableMessaging\Contracts\OutboxableEvent;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageContext;
 use Gajendrarahul\ReliableMessaging\Domain\Message\RecordedMessage;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static mixed transaction(callable $callback, ?string $connection = null, int $attempts = 1)
  * @method static mixed withContext(MessageContext $context, callable $callback)
  * @method static MessageContext context()
+ * @method static EndpointManager endpoints()
  *
  * @see MessagingManager
  */
