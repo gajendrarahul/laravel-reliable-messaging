@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Gajendrarahul\ReliableMessaging\Application\Recording;
 
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryPlanner;
+use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\EventPublisher;
 use Gajendrarahul\ReliableMessaging\Contracts\HostTransaction;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageRepository;
@@ -42,6 +43,7 @@ final class DbOutboxRecorder implements OutboxRecorder
         private readonly MessageSerializer $serializer,
         private readonly DeliveryPlanner $planner,
         private readonly MessageRepository $messages,
+        private readonly DeliveryRepository $deliveries,
         private readonly MessageContextStack $contexts,
         private readonly IdGenerator $ids,
         private readonly Clock $clock,
@@ -70,6 +72,11 @@ final class DbOutboxRecorder implements OutboxRecorder
 
         if ($stored->duplicate && $stored->payloadHash !== $draft->payloadHash()) {
             throw new IdempotencyConflict($stored->id->value);
+        }
+
+        // A duplicate's deliveries were created with the original.
+        if (! $stored->duplicate && $plan->deliveries !== []) {
+            $this->deliveries->insertPlanned($tenant, $stored->id, $plan->deliveries);
         }
 
         $this->signalAfterCommit($tenant, $draft, $stored);

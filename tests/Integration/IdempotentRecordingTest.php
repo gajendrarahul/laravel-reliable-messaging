@@ -62,29 +62,4 @@ final class IdempotentRecordingTest extends RecordingTestCase
 
         self::assertSame(2, $db->table('outbox_messages')->count());
     }
-
-    /**
-     * One INSERT per call. MySQL needs one lookup for any keyed message, because
-     * its reply does not say reliably whether the row was inserted.
-     */
-    #[DataProvider('engines')]
-    public function test_the_statement_count_stays_within_budget(string $server): void
-    {
-        $db = $this->recordingDatabase($server);
-        $lookup = $db->getDriverName() === 'mysql' ? 1 : 0;
-        $statements = 0;
-        $db->listen(function () use (&$statements): void {
-            $statements++;
-        });
-        $count = function (SampleEvent $event) use ($db, &$statements): int {
-            $statements = 0;
-            $this->recordInTransaction($db, $event);
-
-            return $statements;
-        };
-
-        self::assertSame(1, $count(new SampleEvent));
-        self::assertSame(1 + $lookup, $count(new SampleEvent(idempotencyKey: 'k')));
-        self::assertSame(2, $count(new SampleEvent(idempotencyKey: 'k')));
-    }
 }

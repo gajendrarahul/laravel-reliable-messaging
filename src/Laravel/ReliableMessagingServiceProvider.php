@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Gajendrarahul\ReliableMessaging\Laravel;
 
 use Gajendrarahul\ReliableMessaging\Application\Endpoints\EndpointManager;
+use Gajendrarahul\ReliableMessaging\Application\Recording\DbDeliveryPlanner;
 use Gajendrarahul\ReliableMessaging\Application\Recording\DbOutboxRecorder;
-use Gajendrarahul\ReliableMessaging\Application\Recording\EmptyDeliveryPlanner;
 use Gajendrarahul\ReliableMessaging\Application\Recording\RecordingConnection;
 use Gajendrarahul\ReliableMessaging\Contracts\AuditLog;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryPlanner;
@@ -185,7 +185,11 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             $app->make(DatabaseManager::class),
             static fn (): DatabaseTransactionsManager => $app->make('db.transactions'),
         ));
-        $this->app->bind(DeliveryPlanner::class, EmptyDeliveryPlanner::class);
+        $this->app->bind(DeliveryPlanner::class, static fn (Application $app): DeliveryPlanner => new DbDeliveryPlanner(
+            $app->make(EndpointRepository::class),
+            $app->make(IdGenerator::class),
+            $app->make(Settings::class)->maxAttempts,
+        ));
         $this->app->singleton(WakeupNotifier::class, NullWakeupNotifier::class);
         $this->app->scoped(MessageContextStack::class);
 
@@ -226,6 +230,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $app->make(MessageSerializer::class),
                 $app->make(DeliveryPlanner::class),
                 $app->make(MessageRepository::class),
+                $app->make(DeliveryRepository::class),
                 $app->make(MessageContextStack::class),
                 $app->make(IdGenerator::class),
                 $app->make(Clock::class),
