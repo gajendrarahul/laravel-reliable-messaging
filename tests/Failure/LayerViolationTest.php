@@ -29,8 +29,10 @@ final class LayerViolationTest extends TestCase
 
     public function test_deptrac_fails_on_the_fixture_violation(): void
     {
+        // The formatter is explicit because deptrac switches to GitHub's
+        // "::error" lines on its own when it detects GitHub Actions.
         $process = new Process(
-            [PHP_BINARY, self::root().'/vendor/bin/deptrac', 'analyse', '--config-file=deptrac.yaml', '--no-progress', '--no-cache'],
+            [PHP_BINARY, self::root().'/vendor/bin/deptrac', 'analyse', '--config-file=deptrac.yaml', '--no-progress', '--no-cache', '--formatter=table'],
             self::root().'/tests/Fixtures/LayerViolation',
         );
         $process->setTimeout(120);
