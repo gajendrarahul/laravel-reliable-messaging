@@ -1,0 +1,235 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Gajendrarahul\ReliableMessaging\Tests\Support;
+
+use Gajendrarahul\ReliableMessaging\Application\Dispatch\LeaseRecovery;
+use Gajendrarahul\ReliableMessaging\Application\Dispatch\OutboxWorker;
+use Gajendrarahul\ReliableMessaging\Application\Dispatch\RecoveryRequest;
+use Gajendrarahul\ReliableMessaging\Application\Dispatch\StopSignal;
+use Gajendrarahul\ReliableMessaging\Application\Dispatch\WorkerOptions;
+use Gajendrarahul\ReliableMessaging\Contracts\AttemptRepository;
+use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
+use Gajendrarahul\ReliableMessaging\Contracts\TransportDriver;
+use Gajendrarahul\ReliableMessaging\Contracts\WorkerDatabase;
+use Gajendrarahul\ReliableMessaging\Domain\Delivery\AttemptRecord;
+use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimRequest;
+use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimTarget;
+use Gajendrarahul\ReliableMessaging\Domain\Delivery\LeasedDelivery;
+use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
+use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportRequest;
+use Gajendrarahul\ReliableMessaging\Testing\FakeTransport;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Connection;
+
+/**
+ * What a worker.php process does in the dispatch tests. Options:
+ *
+ * - batch   claim size
+ * - sendMs  how long each send takes; "jitter" picks a random time up to it
+ * - hold    the first send waits until the test creates "release"
+ * - die     "send" kills the process while sending; "record" kills it inside
+ *           the transaction that stores the result
+ */
+final class DispatchRoles
+{
+    /**
+     * @param  array<array-key, mixed>  $options
+     */
+    public function __construct(
+        private readonly Application $app,
+        private readonly Connection $database,
+        private readonly string $directory,
+        private readonly array $options,
+    ) {}
+
+    /**
+     * Claims until nothing is left, without sending.
+     *
+     * @return array{claimed: list<string>}
+     */
+    public function claimLoop(): array
+    {
+        $claimed = [];
+
+        do {
+            $batch = $this->claim();
+            array_push($claimed, ...$batch);
+        } while ($batch !== []);
+
+        return ['claimed' => $claimed];
+    }
+
+    /**
+     * One claim, timed.
+     *
+     * @return array{claimed: list<string>, ms: float}
+     */
+    public function claimOnce(): array
+    {
+        // The capability check is not part of what is being timed.
+        $this->app->make(WorkerDatabase::class)->prepare($this->tenant());
+        $started = hrtime(true);
+        $claimed = $this->claim();
+
+        return ['claimed' => $claimed, 'ms' => (hrtime(true) - $started) / 1_000_000];
+    }
+
+    /**
+     * A real worker that stops when there is nothing left.
+     *
+     * @return array{processed: int, results: array<string, int>, sent: list<string>}
+     */
+    public function work(): array
+    {
+        $transport = $this->transport();
+
+        if (($this->options['die'] ?? null) === 'record') {
+            $this->app->instance(AttemptRepository::class, new class implements AttemptRepository
+            {
+                public function record(TenantContext $tenant, AttemptRecord $attempt): void
+                {
+                    posix_kill((int) getmypid(), SIGKILL);
+                }
+            });
+        }
+
+        $summary = $this->app->make(OutboxWorker::class)->run(
+            new WorkerOptions(batch: $this->integer('batch', 10), memoryMb: 1024, stopWhenEmpty: true, recoveryIntervalSeconds: 0),
+            new StopSignal,
+        );
+
+        return [
+            'processed' => $summary->processed,
+            'results' => $summary->results,
+            'sent' => array_map(static fn (TransportRequest $r): string => $r->headers['webhook-delivery-id'], $transport->requests()),
+        ];
+    }
+
+    /**
+     * The outbox:work command, which runs until it is signalled.
+     *
+     * @return array{exit: int, output: string}
+     */
+    public function command(): array
+    {
+        $this->transport();
+        $kernel = $this->app->make(Kernel::class);
+        $exit = $kernel->call('outbox:work', ['--batch' => (string) $this->integer('batch', 10), '--memory' => '1024']);
+
+        return ['exit' => $exit, 'output' => $kernel->output()];
+    }
+
+    /**
+     * Keeps expiring leases under a working worker's feet and recovering them,
+     * until every delivery has had its attempt.
+     *
+     * @return array{recovered: int}
+     */
+    public function recoverLoop(): array
+    {
+        $recovery = $this->app->make(LeaseRecovery::class);
+        $recovered = 0;
+        $deadline = microtime(true) + 45;
+
+        while ($this->database->table('outbox_deliveries')->where('attempt_count', 0)->orWhere('status', 'in_flight')->exists()) {
+            if (microtime(true) > $deadline) {
+                throw new \RuntimeException('Deliveries were never all attempted.');
+            }
+
+            $started = $this->database->table('outbox_deliveries')
+                ->where('status', 'in_flight')->whereNotNull('attempt_started_at')->limit(3)->pluck('id')->all();
+            $this->database->table('outbox_deliveries')
+                ->whereIn('id', $started)->where('status', 'in_flight')->update(['lease_expires_at' => '2000-01-01 00:00:00']);
+
+            $counts = $recovery->recover($this->tenant(), new RecoveryRequest(100));
+            $recovered += array_sum(array_map(array_sum(...), $counts->byTenant()));
+            usleep(2000);
+        }
+
+        return ['recovered' => $recovered];
+    }
+
+    private function transport(): FakeTransport
+    {
+        $transport = new FakeTransport;
+        $first = true;
+
+        $transport->using(function () use (&$first): null {
+            if (($this->options['die'] ?? null) === 'send') {
+                posix_kill((int) getmypid(), SIGKILL);
+            }
+
+            if ($first) {
+                $first = false;
+                touch($this->directory.'/sending');
+
+                if (($this->options['hold'] ?? false) === true) {
+                    $this->waitFor('release');
+                }
+            }
+
+            $ms = $this->integer('sendMs', 0);
+            $this->pause(($this->options['jitter'] ?? false) === true ? random_int(0, $ms) : $ms);
+
+            return null;
+        });
+
+        $this->app->instance(TransportDriver::class, $transport);
+
+        return $transport;
+    }
+
+    /** A signal cuts a sleep short, so sleep until the time is up. */
+    private function pause(int $milliseconds): void
+    {
+        $until = microtime(true) + $milliseconds / 1000;
+
+        while (($left = $until - microtime(true)) > 0) {
+            usleep((int) ($left * 1_000_000));
+        }
+    }
+
+    private function waitFor(string $file): void
+    {
+        $deadline = microtime(true) + 45;
+
+        while (! file_exists($this->directory.'/'.$file)) {
+            if (microtime(true) > $deadline) {
+                throw new \RuntimeException("The {$file} signal never came.");
+            }
+
+            usleep(5000);
+            clearstatcache();
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function claim(): array
+    {
+        $tenant = $this->tenant();
+        $batch = $this->app->make(ClaimStrategyFactory::class)->for($tenant)->claim(
+            $tenant,
+            ClaimTarget::Deliveries,
+            new ClaimRequest($this->integer('batch', 10), 60, 'process-'.getmypid()),
+        );
+
+        return array_map(static fn (LeasedDelivery $delivery): string => $delivery->id->value, $batch->deliveries);
+    }
+
+    private function tenant(): TenantContext
+    {
+        return new TenantContext(TenantContext::DEFAULT_TENANT, 'lrm');
+    }
+
+    private function integer(string $name, int $default): int
+    {
+        $value = $this->options[$name] ?? $default;
+
+        return is_int($value) ? $value : $default;
+    }
+}

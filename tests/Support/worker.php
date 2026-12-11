@@ -17,6 +17,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Shared\EndpointId;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Gajendrarahul\ReliableMessaging\Laravel\MessagingManager;
 use Gajendrarahul\ReliableMessaging\Laravel\ReliableMessagingServiceProvider;
+use Gajendrarahul\ReliableMessaging\Tests\Support\DispatchRoles;
 use Gajendrarahul\ReliableMessaging\Tests\Support\SampleEvent;
 use Gajendrarahul\ReliableMessaging\Tests\Support\TestServers;
 use Illuminate\Config\Repository;
@@ -55,7 +56,15 @@ try {
 
     touch($directory.'/working-'.getmypid());
 
+    $options = json_decode($subject, true);
+    $dispatch = new DispatchRoles($app, $database, $directory, is_array($options) ? $options : []);
+
     $result = match ($role) {
+        'claim-loop' => $dispatch->claimLoop(),
+        'claim-once' => $dispatch->claimOnce(),
+        'work' => $dispatch->work(),
+        'command' => $dispatch->command(),
+        'recover-loop' => $dispatch->recoverLoop(),
         'record-loop' => (static function () use ($app): array {
             $messaging = $app->make(MessagingManager::class);
 

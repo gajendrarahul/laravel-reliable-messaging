@@ -55,6 +55,33 @@ final class WorkerProcesses
         return self::start($count, $role, $server, $subject)->results();
     }
 
+    /** Waits until a worker creates the named file, or all of them have exited. */
+    public function waitForFile(string $name): void
+    {
+        $this->waitUntil(fn (): bool => file_exists("{$this->directory}/{$name}") || ! $this->isRunning());
+
+        if (! file_exists("{$this->directory}/{$name}")) {
+            throw new \RuntimeException("The workers exited without creating {$name}: ".json_encode($this->results()));
+        }
+    }
+
+    /** Lets a worker that is waiting for the named file carry on. */
+    public function createFile(string $name): void
+    {
+        touch("{$this->directory}/{$name}");
+    }
+
+    public function signal(int $signal): void
+    {
+        foreach ($this->processes as $process) {
+            $status = proc_get_status($process);
+
+            if ($status['running']) {
+                posix_kill($status['pid'], $signal);
+            }
+        }
+    }
+
     public function isRunning(): bool
     {
         foreach ($this->processes as $process) {
