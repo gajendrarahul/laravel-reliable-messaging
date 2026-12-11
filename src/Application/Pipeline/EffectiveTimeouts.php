@@ -27,6 +27,8 @@ final class EffectiveTimeouts
 
     /**
      * @return array{int, int} connect timeout and total timeout, in seconds
+     *
+     * @phpstan-impure it logs the first time it cuts an endpoint's timeout
      */
     public function for(EndpointView $endpoint): array
     {
