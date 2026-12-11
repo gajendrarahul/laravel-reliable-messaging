@@ -161,6 +161,7 @@ final class ConfigValidator
             retryHonorRetryAfter: $this->boolean($config, 'retry.honor_retry_after'),
             retryAfterMaxSeconds: $this->delay($config, 'retry.retry_after_max_seconds', 0),
             retryStatusOverrides: $this->statusOverrides($config, 'retry.status_overrides'),
+            retentionDeliveredDays: $this->integer($config, 'retention.delivered_days', 0),
             redisEnabled: $this->boolean($config, 'redis.enabled'),
             redisConnection: $this->text($config, 'redis.connection'),
             redisKeyPrefix: $this->text($config, 'redis.key_prefix'),

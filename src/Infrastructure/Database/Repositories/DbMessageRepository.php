@@ -13,6 +13,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Message\MessageStatus;
 use Gajendrarahul\ReliableMessaging\Domain\Message\Settlement;
 use Gajendrarahul\ReliableMessaging\Domain\Message\StoredMessageRef;
 use Gajendrarahul\ReliableMessaging\Domain\Message\UnsettledMessage;
+use Gajendrarahul\ReliableMessaging\Domain\Retention\PruneCounts;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\MessageId;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Dialect\SqlDialect;
@@ -194,6 +195,123 @@ final class DbMessageRepository implements MessageRepository
 
             return new UnsettledMessage($this->text($row, 'tenant_id'), new MessageId($this->text($row, 'id')));
         }, $rows));
+    }
+
+    public function pruneCompleted(TenantContext $scope, \DateTimeImmutable $before, int $chunk, ?array $tenants = null): PruneCounts
+    {
+        $connection = $this->connection($scope);
+        // A finished message never changes again, so nothing needs locking first.
+        $ids = $this->completedBefore($connection, $before, $tenants)->limit($chunk)->pluck('id')->all();
+
+        return $this->delete($connection, array_values(array_filter($ids, is_string(...))));
+    }
+
+    public function pruneDeadLettered(TenantContext $scope, \DateTimeImmutable $before, int $chunk, ?array $tenants = null): PruneCounts
+    {
+        $connection = $this->connection($scope);
+        $candidates = $this->deadBefore($connection, $before, $tenants)->limit($chunk)->pluck('id')->all();
+
+        if ($candidates === []) {
+            return new PruneCounts;
+        }
+
+        // A replay may be under way. Deliveries are locked before messages, as
+        // everywhere, and then both are looked at again.
+        $open = $connection->table($this->tables->deliveries())
+            ->useWritePdo()
+            ->whereIn('message_id', $candidates)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get(['message_id', 'status'])
+            ->filter(fn (object $row): bool => in_array(
+                $this->text((array) $row, 'status'),
+                [DeliveryStatus::Pending->value, DeliveryStatus::InFlight->value],
+                true,
+            ))
+            ->map(fn (object $row): string => $this->text((array) $row, 'message_id'))
+            ->all();
+        $ids = $this->deadBefore($connection, $before, $tenants)
+            ->whereIn('id', $candidates)
+            ->whereNotIn('id', array_values($open))
+            ->lockForUpdate()
+            ->pluck('id')
+            ->all();
+
+        return $this->delete($connection, array_values(array_filter($ids, is_string(...))));
+    }
+
+    public function countPrunable(TenantContext $scope, \DateTimeImmutable $completedBefore, ?\DateTimeImmutable $deadBefore = null, ?array $tenants = null): int
+    {
+        $connection = $this->connection($scope);
+        $count = $this->completedBefore($connection, $completedBefore, $tenants)->count();
+
+        return $deadBefore === null ? $count : $count + $this->deadBefore($connection, $deadBefore, $tenants)->count();
+    }
+
+    /**
+     * @param  list<string>|null  $tenants
+     */
+    private function completedBefore(Connection $connection, \DateTimeImmutable $before, ?array $tenants): Builder
+    {
+        return $this->prunable($connection, $tenants)
+            ->whereIn('status', [MessageStatus::Completed->value, MessageStatus::NoDestinations->value])
+            ->where('completed_at', '<', $this->dialects->for($connection)->timestamp($before));
+    }
+
+    /**
+     * @param  list<string>|null  $tenants
+     */
+    private function deadBefore(Connection $connection, \DateTimeImmutable $before, ?array $tenants): Builder
+    {
+        return $this->prunable($connection, $tenants)
+            ->where('status', MessageStatus::DeadLettered->value)
+            ->where('updated_at', '<', $this->dialects->for($connection)->timestamp($before));
+    }
+
+    /**
+     * @param  list<string>|null  $tenants
+     */
+    private function prunable(Connection $connection, ?array $tenants): Builder
+    {
+        $query = $connection->table($this->tables->messages())->useWritePdo();
+
+        return $tenants === null ? $query : $query->whereIn('tenant_id', $tenants);
+    }
+
+    /**
+     * Children first: the foreign keys refuse any other order.
+     *
+     * @param  list<string>  $messages
+     */
+    private function delete(Connection $connection, array $messages): PruneCounts
+    {
+        if ($messages === []) {
+            return new PruneCounts;
+        }
+
+        $deliveries = $connection->table($this->tables->deliveries())
+            ->useWritePdo()
+            ->whereIn('message_id', $messages)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->pluck('id')
+            ->all();
+        $attempts = 0;
+
+        // Many messages can have many deliveries, so in pieces.
+        foreach (array_chunk($deliveries, 1000) as $some) {
+            $attempts += $connection->table($this->tables->attempts())->whereIn('delivery_id', $some)->delete();
+        }
+
+        foreach (array_chunk($deliveries, 1000) as $some) {
+            $connection->table($this->tables->deliveries())->whereIn('id', $some)->delete();
+        }
+
+        return new PruneCounts(
+            $connection->table($this->tables->messages())->whereIn('id', $messages)->delete(),
+            count($deliveries),
+            $attempts,
+        );
     }
 
     /**

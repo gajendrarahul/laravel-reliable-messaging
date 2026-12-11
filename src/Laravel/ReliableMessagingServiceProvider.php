@@ -9,6 +9,7 @@ use Gajendrarahul\ReliableMessaging\Application\Dispatch\LeaseRecovery;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\OutboxWorker;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\RecoveryRunner;
 use Gajendrarahul\ReliableMessaging\Application\Endpoints\EndpointManager;
+use Gajendrarahul\ReliableMessaging\Application\Operations\DatabaseScopes;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\AttemptCompletion;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryPipeline;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\EffectiveTimeouts;
@@ -25,6 +26,7 @@ use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Sign;
 use Gajendrarahul\ReliableMessaging\Application\Recording\DbDeliveryPlanner;
 use Gajendrarahul\ReliableMessaging\Application\Recording\DbOutboxRecorder;
 use Gajendrarahul\ReliableMessaging\Application\Recording\RecordingConnection;
+use Gajendrarahul\ReliableMessaging\Application\Retention\Pruner;
 use Gajendrarahul\ReliableMessaging\Application\Retry\BoundedRetryPolicy;
 use Gajendrarahul\ReliableMessaging\Application\Retry\ExponentialJitterRetryPolicy;
 use Gajendrarahul\ReliableMessaging\Contracts\AttemptRepository;
@@ -99,6 +101,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\SingleTenantResolver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\TenantScope;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Wakeup\NullWakeupNotifier;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\OutboxWorkCommand;
+use Gajendrarahul\ReliableMessaging\Laravel\Console\PruneCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\RecoverExpiredCommand;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Encryption\StringEncrypter;
@@ -147,7 +150,11 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             $this->publishes($this->migrations(''), self::MIGRATIONS_PUBLISH_TAG);
             $this->publishes($this->migrations('optional/'), self::TENANT_INDEX_PUBLISH_TAG);
 
-            $this->commands([OutboxWorkCommand::class, RecoverExpiredCommand::class]);
+            $this->commands([
+                OutboxWorkCommand::class,
+                RecoverExpiredCommand::class,
+                PruneCommand::class,
+            ]);
         }
     }
 
@@ -422,6 +429,11 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             $app->make(Clock::class),
             $app->make(Settings::class)->maxAttempts,
         ));
+        $this->app->bind(Pruner::class, static fn (Application $app): Pruner => new Pruner(
+            $app->make(TransactionRunner::class),
+            $app->make(MessageRepository::class),
+            $app->make(Clock::class),
+        ));
 
         $this->app->bind(LeaseRecovery::class, static fn (Application $app): LeaseRecovery => new LeaseRecovery(
             $app->make(TransactionRunner::class),
@@ -459,6 +471,20 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $settings->failedTenantBackoffSeconds,
                 $settings->idleDisconnectSeconds,
                 $settings->maxConsecutiveInternalErrors,
+            );
+        });
+
+        $this->app->bind(DatabaseScopes::class, static function (Application $app): DatabaseScopes {
+            $settings = $app->make(Settings::class);
+
+            return new DatabaseScopes(
+                $settings->tenancyMode,
+                self::connectionName($app, $settings),
+                $app->make(TenantDatabaseManager::class),
+                $app->make(TenantConnectionResolver::class),
+                $app->make(TenantActivation::class),
+                $app->make(WorkerDatabase::class),
+                $app->make(LoggerInterface::class),
             );
         });
 

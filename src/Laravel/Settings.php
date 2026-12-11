@@ -64,5 +64,6 @@ final readonly class Settings
         public bool $retryHonorRetryAfter,
         public int $retryAfterMaxSeconds,
         public array $retryStatusOverrides,
+        public int $retentionDeliveredDays,
     ) {}
 }

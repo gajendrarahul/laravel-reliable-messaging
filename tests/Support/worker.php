@@ -66,6 +66,7 @@ try {
         'command' => $dispatch->command(),
         'recover-loop' => $dispatch->recoverLoop(),
         'replay' => $dispatch->replay(),
+        'prune' => $dispatch->prune(),
         'record-loop' => (static function () use ($app): array {
             $messaging = $app->make(MessagingManager::class);
 

@@ -32,8 +32,10 @@ use Gajendrarahul\ReliableMessaging\Testing\FakeTransport;
 use Gajendrarahul\ReliableMessaging\Testing\StaticDnsResolver;
 use Gajendrarahul\ReliableMessaging\Tests\Support\Receiver\LoopbackGuard;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Events\QueryExecuted;
 
 /**
  * What a worker.php process does in the dispatch tests. Options:
@@ -46,6 +48,7 @@ use Illuminate\Database\Connection;
  * - http    path of a certificate authority: send over real HTTP, and die as
  *           soon as the receiver has accepted the request
  * - dieAtAudit   replay: killed while writing this audit entry
+ * - dieAtDelete  prune: killed after deleting the deliveries of this chunk
  */
 final class DispatchRoles
 {
@@ -233,6 +236,28 @@ final class DispatchRoles
             ->replayOutbound($this->tenant(), new DeadLetterFilter, 'process-'.getmypid(), 'race');
 
         return ['replayed' => array_map(static fn (DeliveryId $id): string => $id->value, $result->replayed)];
+    }
+
+    /**
+     * The outbox:prune command.
+     *
+     * @return array{exit: int}
+     */
+    public function prune(): array
+    {
+        $die = $this->integer('dieAtDelete', 0);
+        $chunks = 0;
+
+        $this->app->make(Dispatcher::class)->listen(QueryExecuted::class, function (QueryExecuted $query) use ($die, &$chunks): void {
+            if (preg_match('/\Adelete from .outbox_deliveries./i', $query->sql) === 1 && ++$chunks === $die) {
+                posix_kill((int) getmypid(), SIGKILL);
+            }
+        });
+
+        return ['exit' => $this->app->make(Kernel::class)->call('outbox:prune', [
+            '--chunk' => (string) $this->integer('chunk', 1000),
+            '--sleep-ms' => '0',
+        ])];
     }
 
     private function transport(): FakeTransport
