@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Tests\Unit;
 
-use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\TenantIterator;
+use Gajendrarahul\ReliableMessaging\Application\Dispatch\TenantIterator;
 use Gajendrarahul\ReliableMessaging\Tests\Support\FrozenClock;
 use Gajendrarahul\ReliableMessaging\Tests\Support\RecordingTenantManager;
 use PHPUnit\Framework\TestCase;
@@ -57,6 +57,16 @@ final class TenantIteratorTest extends TestCase
 
         $clock->advance(1);
         self::assertContains('a', $this->round($iterator));
+    }
+
+    public function test_a_prioritised_tenant_goes_first_in_the_next_round_only(): void
+    {
+        $iterator = $this->iterator();
+        $iterator->prioritise('f');
+        $iterator->prioritise('unknown');
+
+        self::assertSame(['f', 'a', 'b', 'c', 'd', 'e', 'g', 'h'], $this->round($iterator));
+        self::assertSame(self::TENANTS, $this->round($iterator));
     }
 
     public function test_an_impossible_shard_is_rejected(): void
