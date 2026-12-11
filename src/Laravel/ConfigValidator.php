@@ -12,13 +12,16 @@ use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
 
 /**
- * Validates the database and tenancy sections. Later phases add theirs.
+ * Validates the database, tenancy and recording settings. Later phases add theirs.
  *
  * Laravel merges published config only at the top level, so a deleted nested
  * key is reported by name and never silently defaulted.
  */
 final class ConfigValidator
 {
+    /** What MySQL's MEDIUMTEXT payload column can hold. */
+    private const MAX_PAYLOAD_BYTES = 16777215;
+
     /**
      * @param  array<array-key, mixed>  $config  the "reliable-messaging" array
      *
@@ -66,6 +69,16 @@ final class ConfigValidator
             );
         }
 
+        $producer = $this->value($config, 'producer');
+        if ($producer !== null && (! is_string($producer) || $producer === '' || mb_strlen($producer) > 100)) {
+            throw InvalidConfiguration::forKey('producer', 'use a name of 1 to 100 characters, or null.');
+        }
+
+        $maxPayloadBytes = $this->integer($config, 'outbox.max_payload_bytes', 1);
+        if ($maxPayloadBytes > self::MAX_PAYLOAD_BYTES) {
+            throw InvalidConfiguration::forKey('outbox.max_payload_bytes', 'must be at most '.self::MAX_PAYLOAD_BYTES.'.');
+        }
+
         return new Settings(
             connection: $connection,
             tablePrefix: $prefix,
@@ -79,6 +92,10 @@ final class ConfigValidator
             purgeOnDeactivate: $this->boolean($config, 'tenancy.purge_on_deactivate'),
             maxOpenTenantConnections: $this->integer($config, 'tenancy.max_open_tenant_connections', 1),
             failedTenantBackoffSeconds: $this->integer($config, 'tenancy.failed_tenant_backoff_seconds', 0),
+            producer: $producer,
+            maxPayloadBytes: $maxPayloadBytes,
+            maxMetadataBytes: $this->integer($config, 'outbox.max_metadata_bytes', 1),
+            includeTenantIdInEnvelope: $this->boolean($config, 'security.include_tenant_id_in_envelope'),
         );
     }
 

@@ -4,11 +4,22 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Laravel;
 
+use Gajendrarahul\ReliableMessaging\Application\Recording\DbOutboxRecorder;
+use Gajendrarahul\ReliableMessaging\Application\Recording\EmptyDeliveryPlanner;
+use Gajendrarahul\ReliableMessaging\Application\Recording\RecordingConnection;
+use Gajendrarahul\ReliableMessaging\Contracts\DeliveryPlanner;
 use Gajendrarahul\ReliableMessaging\Contracts\EventPublisher;
+use Gajendrarahul\ReliableMessaging\Contracts\HostTransaction;
+use Gajendrarahul\ReliableMessaging\Contracts\MessageRepository;
+use Gajendrarahul\ReliableMessaging\Contracts\MessageSerializer;
+use Gajendrarahul\ReliableMessaging\Contracts\OutboxRecorder;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantConnectionResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantContextResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantDatabaseManager;
 use Gajendrarahul\ReliableMessaging\Contracts\TransactionRunner;
+use Gajendrarahul\ReliableMessaging\Contracts\WakeupNotifier;
+use Gajendrarahul\ReliableMessaging\Domain\Message\MessageContextStack;
+use Gajendrarahul\ReliableMessaging\Domain\Message\PayloadPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Clock;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\IdGenerator;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
@@ -16,19 +27,25 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Clock\SystemClock;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Capabilities\DbServerInfoProvider;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Capabilities\ServerInfoProvider;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\CurrentDatabaseName;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbHostTransaction;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbTransactionRunner;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Dialect\SqlDialectFactory;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbMessageRepository;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Id\RamseyIdGenerator;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Serialization\JsonMessageSerializer;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\ConfigTenantConnectionResolver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\ConnectionIdentityCheck;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\NullTenantDatabaseManager;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\SingleTenantResolver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\TenantScope;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Wakeup\NullWakeupNotifier;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -51,6 +68,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
 
         $this->registerDatabase();
         $this->registerTenancy();
+        $this->registerRecording();
     }
 
     public function boot(): void
@@ -116,6 +134,64 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $settings->pgsqlStatementTimeout,
             );
         });
+    }
+
+    private function registerRecording(): void
+    {
+        $this->app->bind(MessageSerializer::class, static fn (Application $app): MessageSerializer => new JsonMessageSerializer(
+            $app->make(Settings::class)->includeTenantIdInEnvelope,
+        ));
+        $this->app->bind(MessageRepository::class, DbMessageRepository::class);
+        $this->app->bind(HostTransaction::class, static fn (Application $app): HostTransaction => new DbHostTransaction(
+            $app->make(DatabaseManager::class),
+            static fn (): DatabaseTransactionsManager => $app->make('db.transactions'),
+        ));
+        $this->app->bind(DeliveryPlanner::class, EmptyDeliveryPlanner::class);
+        $this->app->singleton(WakeupNotifier::class, NullWakeupNotifier::class);
+        $this->app->scoped(MessageContextStack::class);
+
+        $this->app->bind(RecordingConnection::class, static function (Application $app): RecordingConnection {
+            $settings = $app->make(Settings::class);
+            $database = $app->make(DatabaseManager::class);
+
+            return new RecordingConnection(
+                $settings->tenancyMode,
+                $app->make(TenantContextResolver::class),
+                static fn (): string => $settings->connection ?? (string) $database->getDefaultConnection(),
+            );
+        });
+
+        // Scoped, because it holds the scoped tenant resolver and context stack.
+        $this->app->scoped(OutboxRecorder::class, static function (Application $app): OutboxRecorder {
+            $settings = $app->make(Settings::class);
+
+            return new DbOutboxRecorder(
+                $app->make(TenantContextResolver::class),
+                $app->make(RecordingConnection::class),
+                $app->make(HostTransaction::class),
+                $app->make(MessageSerializer::class),
+                $app->make(DeliveryPlanner::class),
+                $app->make(MessageRepository::class),
+                $app->make(MessageContextStack::class),
+                $app->make(IdGenerator::class),
+                $app->make(Clock::class),
+                $app->make(EventPublisher::class),
+                $app->make(WakeupNotifier::class),
+                $app->make(LoggerInterface::class),
+                new PayloadPolicy($settings->maxPayloadBytes),
+                $settings->producer ?? self::defaultProducer($app),
+                $settings->maxMetadataBytes,
+            );
+        });
+    }
+
+    /** config('app.name'), slugified. */
+    private static function defaultProducer(Application $app): string
+    {
+        $name = $app->make(Repository::class)->get('app.name');
+        $slug = substr(Str::slug(is_string($name) ? $name : ''), 0, 100);
+
+        return $slug === '' ? 'laravel' : $slug;
     }
 
     private function registerTenancy(): void

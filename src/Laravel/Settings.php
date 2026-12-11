@@ -6,7 +6,7 @@ namespace Gajendrarahul\ReliableMessaging\Laravel;
 
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
 
-/** The validated database and tenancy configuration. */
+/** The validated configuration. */
 final readonly class Settings
 {
     /**
@@ -27,5 +27,9 @@ final readonly class Settings
         public bool $purgeOnDeactivate,
         public int $maxOpenTenantConnections,
         public int $failedTenantBackoffSeconds,
+        public ?string $producer,
+        public int $maxPayloadBytes,
+        public int $maxMetadataBytes,
+        public bool $includeTenantIdInEnvelope,
     ) {}
 }
