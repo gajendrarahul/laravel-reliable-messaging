@@ -66,7 +66,7 @@ final class DbOutboxRecorder implements OutboxRecorder
 
         $draft = $this->draft($event, $options);
         $plan = $this->planner->plan($tenant, $draft->eventType);
-        $stored = $this->messages->insert($tenant, $draft, $plan->deliveryCount);
+        $stored = $this->messages->insert($tenant, $draft, $plan->count());
 
         if ($stored->duplicate && $stored->payloadHash !== $draft->payloadHash()) {
             throw new IdempotencyConflict($stored->id->value);
