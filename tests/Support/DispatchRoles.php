@@ -11,6 +11,7 @@ use Gajendrarahul\ReliableMessaging\Application\Dispatch\StopSignal;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\WorkerOptions;
 use Gajendrarahul\ReliableMessaging\Contracts\AttemptRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
+use Gajendrarahul\ReliableMessaging\Contracts\DestinationGuard;
 use Gajendrarahul\ReliableMessaging\Contracts\DnsResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\TransportDriver;
 use Gajendrarahul\ReliableMessaging\Contracts\WorkerDatabase;
@@ -20,8 +21,11 @@ use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimTarget;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\LeasedDelivery;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportRequest;
+use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportResult;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Http\HttpTransportDriver;
 use Gajendrarahul\ReliableMessaging\Testing\FakeTransport;
 use Gajendrarahul\ReliableMessaging\Testing\StaticDnsResolver;
+use Gajendrarahul\ReliableMessaging\Tests\Support\Receiver\LoopbackGuard;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
@@ -34,6 +38,8 @@ use Illuminate\Database\Connection;
  * - hold    the first send waits until the test creates "release"
  * - die     "send" kills the process while sending; "record" kills it inside
  *           the transaction that stores the result
+ * - http    path of a certificate authority: send over real HTTP, and die as
+ *           soon as the receiver has accepted the request
  */
 final class DispatchRoles
 {
@@ -87,6 +93,11 @@ final class DispatchRoles
     public function work(): array
     {
         $transport = $this->transport();
+        $certificates = $this->options['http'] ?? null;
+
+        if (is_string($certificates)) {
+            $this->dieAfterAResponseOverHttp($certificates);
+        }
 
         if (($this->options['die'] ?? null) === 'record') {
             $this->app->instance(AttemptRepository::class, new class implements AttemptRepository
@@ -108,6 +119,32 @@ final class DispatchRoles
             'results' => $summary->results,
             'sent' => array_map(static fn (TransportRequest $r): string => $r->headers['webhook-delivery-id'], $transport->requests()),
         ];
+    }
+
+    /** Sends for real, and dies with the answer in hand and nothing written. */
+    private function dieAfterAResponseOverHttp(string $certificateAuthority): void
+    {
+        $this->app->instance(DestinationGuard::class, new LoopbackGuard);
+        $this->app->instance(TransportDriver::class, new class(new HttpTransportDriver(caBundle: $certificateAuthority)) implements TransportDriver
+        {
+            public function __construct(private readonly TransportDriver $http) {}
+
+            public function name(): string
+            {
+                return $this->http->name();
+            }
+
+            public function send(TransportRequest $request): TransportResult
+            {
+                $result = $this->http->send($request);
+
+                if ($result->successful()) {
+                    posix_kill((int) getmypid(), SIGKILL);
+                }
+
+                return $result;
+            }
+        });
     }
 
     /**

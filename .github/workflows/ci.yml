@@ -101,8 +101,8 @@ jobs:
           extensions: pdo_pgsql, pdo_mysql, curl, mbstring, openssl, pcntl, posix, redis, sockets
           coverage: none
           tools: composer:v2
-      - name: Start ${{ matrix.db }} and Redis
-        run: docker compose -f docker-compose.test.yml up -d --wait ${{ matrix.db }} redis
+      - name: Start ${{ matrix.db }}, Redis and Toxiproxy
+        run: docker compose -f docker-compose.test.yml up -d --wait ${{ matrix.db }} redis toxiproxy
       - name: Pin Laravel ${{ matrix.laravel }}
         run: |
           composer require "illuminate/support:^${{ matrix.laravel }}.0" --no-update
@@ -116,6 +116,7 @@ jobs:
         env:
           LRM_TEST_DATABASES: ${{ matrix.db }}
           LRM_TEST_REDIS_PORT: "63790"
+          LRM_TEST_TOXIPROXY_PORT: "8474"
         run: vendor/bin/phpunit --no-progress
       - name: PHPStan on this dependency set
         if: matrix.deps == 'lowest'
