@@ -6,6 +6,7 @@ namespace Gajendrarahul\ReliableMessaging\Tests\Integration;
 
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\WorkerOptions;
 use Gajendrarahul\ReliableMessaging\Contracts\EndpointRepository;
+use Gajendrarahul\ReliableMessaging\Contracts\MessageSerializer;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportRequest;
 use Gajendrarahul\ReliableMessaging\Tests\Support\DispatchTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -13,7 +14,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 /** A bug in LRM, or in something it calls, must not loop for ever or kill the worker. */
 final class InternalErrorTest extends DispatchTestCase
 {
-    private const SECRET = 'whsec_do-not-store-me';
+    private const LEAK = 'whsec_do-not-store-me';
 
     #[DataProvider('engines')]
     public function test_an_exception_while_sending_is_a_failed_attempt_and_the_worker_goes_on(string $server): void
@@ -21,7 +22,7 @@ final class InternalErrorTest extends DispatchTestCase
         $db = $this->dispatchDatabase($server);
         [$broken, $fine] = $this->pending($db, 2);
         $this->transport->using(static fn (TransportRequest $request): null => $request->headers['webhook-delivery-id'] === $broken
-            ? throw new \RuntimeException('failed with '.self::SECRET)
+            ? throw new \RuntimeException('failed with '.self::LEAK)
             : null);
 
         $summary = $this->work();
@@ -31,7 +32,7 @@ final class InternalErrorTest extends DispatchTestCase
         self::assertSame(['pending', 'internal_error'], [$row['status'], $row['last_failure_code']]);
         $attempt = $this->attempts($db, $broken)[0];
         self::assertSame(\RuntimeException::class, $attempt['error_message']);
-        self::assertStringNotContainsString(self::SECRET, json_encode($attempt, JSON_THROW_ON_ERROR));
+        self::assertStringNotContainsString(self::LEAK, json_encode($attempt, JSON_THROW_ON_ERROR));
         self::assertSame('delivered', $this->delivery($db, $fine)['status']);
         self::assertContains('error messaging.internal_error', $this->logger->lines);
     }
@@ -53,6 +54,24 @@ final class InternalErrorTest extends DispatchTestCase
         self::assertSame('dead_lettered', $this->delivery($db, $id)['status']);
         self::assertCount(2, $this->attempts($db, $id));
         self::assertSame('dead_lettered', $this->messageStatusOf($db, $id));
+        self::assertSame([], $this->transport->requests());
+    }
+
+    #[DataProvider('engines')]
+    public function test_an_exception_while_building_the_request_is_counted_and_nothing_is_sent(string $server): void
+    {
+        $db = $this->dispatchDatabase($server);
+        [$id] = $this->pending($db, 1, ['max_attempts' => 2]);
+        $serializer = $this->createStub(MessageSerializer::class);
+        $serializer->method('envelope')->willThrowException(new \RuntimeException('boom'));
+        $this->application()->instance(MessageSerializer::class, $serializer);
+
+        $this->work();
+        $this->makeDue($db, $id);
+        $this->work();
+
+        self::assertSame('dead_lettered', $this->delivery($db, $id)['status']);
+        self::assertSame(['internal_error', 'internal_error'], array_column($this->attempts($db, $id), 'failure_code'));
         self::assertSame([], $this->transport->requests());
     }
 

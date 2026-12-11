@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Gajendrarahul\ReliableMessaging\Application\Pipeline;
 
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\BeginAttempt;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\BuildRequest;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\CircuitGate;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Classify;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Complete;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\EndpointGate;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\LoadDeliveryContext;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Send;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Sign;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Stage;
 use Gajendrarahul\ReliableMessaging\Contracts\WorkerDatabase;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\LeasedDelivery;
@@ -35,6 +37,8 @@ final class DeliveryPipeline
         EndpointGate $gate,
         CircuitGate $circuit,
         private readonly BeginAttempt $begin,
+        BuildRequest $build,
+        Sign $sign,
         Send $send,
         Classify $classify,
         Complete $complete,
@@ -42,7 +46,7 @@ final class DeliveryPipeline
         private readonly WorkerDatabase $database,
         private readonly LoggerInterface $logger,
     ) {
-        $this->stages = [$load, $gate, $circuit, $begin, $send, $classify, $complete];
+        $this->stages = [$load, $gate, $circuit, $begin, $build, $sign, $send, $classify, $complete];
     }
 
     /**

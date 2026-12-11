@@ -16,11 +16,13 @@ use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryReport;
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\EventPublisher;
+use Gajendrarahul\ReliableMessaging\Contracts\SecretCipher;
 use Gajendrarahul\ReliableMessaging\Contracts\TransportDriver;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimBatch;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimTarget;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\LeasedDelivery;
+use Gajendrarahul\ReliableMessaging\Domain\Security\SigningSecret;
 use Gajendrarahul\ReliableMessaging\Testing\FakeTransport;
 use Illuminate\Database\Connection;
 use Psr\Log\LoggerInterface;
@@ -34,11 +36,20 @@ abstract class DispatchTestCase extends EndpointTestCase
 {
     protected const LONG_AGO = '2000-01-01 00:00:00';
 
+    /** The signing secret of every endpoint these tests insert. */
+    protected const SECRET = 'whsec_MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
+
     protected FakeTransport $transport;
 
     protected RecordingEventPublisher $events;
 
     protected RecordingLogger $logger;
+
+    protected function defineEnvironment($app): void
+    {
+        // Endpoint secrets are encrypted with the application key.
+        config()->set('app.key', 'base64:'.base64_encode(str_repeat('k', 32)));
+    }
 
     protected function dispatchDatabase(string $server): Connection
     {
@@ -56,6 +67,18 @@ abstract class DispatchTestCase extends EndpointTestCase
         $this->application()->instance(TransportDriver::class, $this->transport);
         $this->application()->instance(EventPublisher::class, $this->events);
         $this->application()->instance(LoggerInterface::class, $this->logger);
+    }
+
+    /**
+     * With a secret that can be decrypted, so deliveries to it can be signed.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    protected function insertEndpoint(Connection $db, array $values = []): string
+    {
+        return parent::insertEndpoint($db, $values + [
+            'secret_encrypted' => $this->application()->make(SecretCipher::class)->encrypt(new SigningSecret(self::SECRET)),
+        ]);
     }
 
     /**

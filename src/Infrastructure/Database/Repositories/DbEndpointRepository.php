@@ -8,6 +8,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\EndpointRepository;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\Subscription;
 use Gajendrarahul\ReliableMessaging\Domain\Endpoint\EndpointDefinition;
 use Gajendrarahul\ReliableMessaging\Domain\Endpoint\EndpointView;
+use Gajendrarahul\ReliableMessaging\Domain\Endpoint\StoredSecret;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\EndpointId;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidEndpointConfiguration;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
@@ -42,6 +43,26 @@ final class DbEndpointRepository implements EndpointRepository
             'endpoint_id' => $id->value,
             'tenant_id' => $tenant->tenantId,
         ]);
+    }
+
+    public function signingSecret(TenantContext $tenant, EndpointId $id): ?StoredSecret
+    {
+        // One read, so the version always belongs to the secret returned with it.
+        $row = $this->query($tenant)->where('id', $id->value)->first(['secret_encrypted', 'secret_version']);
+
+        if ($row === null) {
+            return null;
+        }
+
+        $values = (array) $row;
+        $ciphertext = $values['secret_encrypted'] ?? null;
+        $version = $values['secret_version'] ?? null;
+
+        if (! is_string($ciphertext) || ! is_numeric($version)) {
+            throw new \LogicException('The endpoint row has no readable secret.');
+        }
+
+        return new StoredSecret($ciphertext, (int) $version);
     }
 
     public function find(TenantContext $tenant, EndpointId $id): ?EndpointView

@@ -29,6 +29,12 @@ final class DeliveryState
     /** The attempt number, once the attempt has begun. */
     public ?int $attempt = null;
 
+    /** The request body, once built. */
+    public ?string $body = null;
+
+    /** The time written into the request, which the signature covers. */
+    public ?int $timestamp = null;
+
     /** @var array<string, string> */
     public array $headers = [];
 
@@ -72,6 +78,16 @@ final class DeliveryState
     public function attempt(): int
     {
         return $this->attempt ?? throw new \LogicException('No attempt has begun.');
+    }
+
+    public function body(): string
+    {
+        return $this->body ?? throw new \LogicException('The request has not been built.');
+    }
+
+    public function timestamp(): int
+    {
+        return $this->timestamp ?? throw new \LogicException('The request has not been built.');
     }
 
     public function result(): TransportResult

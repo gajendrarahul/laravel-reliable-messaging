@@ -8,6 +8,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantAwareRepository;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\Subscription;
 use Gajendrarahul\ReliableMessaging\Domain\Endpoint\EndpointDefinition;
 use Gajendrarahul\ReliableMessaging\Domain\Endpoint\EndpointView;
+use Gajendrarahul\ReliableMessaging\Domain\Endpoint\StoredSecret;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\EndpointId;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidEndpointConfiguration;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
@@ -28,6 +29,9 @@ interface EndpointRepository extends TenantAwareRepository
     public function insert(TenantContext $tenant, EndpointId $id, EndpointDefinition $endpoint, string $encryptedSecret): void;
 
     public function find(TenantContext $tenant, EndpointId $id): ?EndpointView;
+
+    /** The current signing secret, read at the moment it is needed. */
+    public function signingSecret(TenantContext $tenant, EndpointId $id): ?StoredSecret;
 
     /** find() that also locks the row until the transaction ends. */
     public function lock(TenantContext $tenant, EndpointId $id): ?EndpointView;

@@ -12,12 +12,14 @@ use Gajendrarahul\ReliableMessaging\Application\Pipeline\AttemptCompletion;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryPipeline;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\EffectiveTimeouts;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\BeginAttempt;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\BuildRequest;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\CircuitGate;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Classify;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Complete;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\EndpointGate;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\LoadDeliveryContext;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Send;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Sign;
 use Gajendrarahul\ReliableMessaging\Application\Recording\DbDeliveryPlanner;
 use Gajendrarahul\ReliableMessaging\Application\Recording\DbOutboxRecorder;
 use Gajendrarahul\ReliableMessaging\Application\Recording\RecordingConnection;
@@ -38,6 +40,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\OutboxRecorder;
 use Gajendrarahul\ReliableMessaging\Contracts\RetryPolicy;
 use Gajendrarahul\ReliableMessaging\Contracts\SecretCipher;
 use Gajendrarahul\ReliableMessaging\Contracts\SecretGenerator;
+use Gajendrarahul\ReliableMessaging\Contracts\SignatureSigner;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantActivation;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantConnectionResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantContextResolver;
@@ -76,6 +79,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbMessa
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Id\RamseyIdGenerator;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Redis\RedisWakeupNotifier;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Security\HmacSha256Signer;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\LaravelSecretCipher;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\SecretGenerator as RandomSecretGenerator;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Serialization\JsonMessageSerializer;
@@ -195,6 +199,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             $app->make(StringEncrypter::class),
         ));
         $this->app->bind(SecretGenerator::class, RandomSecretGenerator::class);
+        $this->app->bind(SignatureSigner::class, HmacSha256Signer::class);
 
         $this->app->bind(EndpointPolicy::class, static function (Application $app): EndpointPolicy {
             $settings = $app->make(Settings::class);
@@ -347,9 +352,10 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 ),
                 new CircuitGate($app->make(CircuitBreaker::class), $app->make(DeliveryRepository::class)),
                 new BeginAttempt($app->make(DeliveryRepository::class), $settings->leaseSeconds),
+                new BuildRequest($app->make(MessageSerializer::class), $app->make(Clock::class), $settings->httpUserAgent),
+                new Sign($app->make(EndpointRepository::class), $app->make(SecretCipher::class), $app->make(SignatureSigner::class)),
                 new Send(
                     $app->make(TransportDriver::class),
-                    $app->make(MessageSerializer::class),
                     new EffectiveTimeouts(
                         $settings->httpConnectTimeoutSeconds,
                         $settings->httpTimeoutSeconds,
