@@ -1,0 +1,112 @@
+<?php
+
+declare(strict_types=1);
+
+use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\UnsupportedDatabase;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+
+// Schema: Laravel Reliable Messaging, docs/database/schema-specification.md.
+return new class extends Migration
+{
+    public function getConnection(): ?string
+    {
+        // In separate-database mode the connection is chosen by whoever runs
+        // the migration (--database or the tenancy layer).
+        if (config('reliable-messaging.tenancy.mode') === 'separate') {
+            return null;
+        }
+
+        $connection = config('reliable-messaging.database.connection');
+
+        return is_string($connection) ? $connection : null;
+    }
+
+    public function up(): void
+    {
+        $db = DB::connection($this->getConnection());
+        $prefix = config('reliable-messaging.database.table_prefix');
+        $p = $db->getTablePrefix().(new TableNames(is_string($prefix) ? $prefix : ''))->prefix;
+
+        foreach ($this->statements($db, $p) as $statement) {
+            $db->statement($statement);
+        }
+    }
+
+    public function down(): void
+    {
+        $db = DB::connection($this->getConnection());
+        $prefix = config('reliable-messaging.database.table_prefix');
+        $p = $db->getTablePrefix().(new TableNames(is_string($prefix) ? $prefix : ''))->prefix;
+
+        $db->statement("DROP TABLE IF EXISTS {$p}messaging_audit_log");
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function statements(Connection $db, string $p): array
+    {
+        return match ($db->getDriverName()) {
+            'pgsql' => $this->postgres($p),
+            'mysql' => $this->mysql($p),
+            default => throw UnsupportedDatabase::driver($db->getDriverName()),
+        };
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function postgres(string $p): array
+    {
+        return [
+            <<<SQL
+                CREATE TABLE {$p}messaging_audit_log (
+                    id uuid NOT NULL,
+                    tenant_id varchar(64) NOT NULL,
+                    action varchar(64) NOT NULL,
+                    subject_type varchar(40) NOT NULL,
+                    subject_id uuid NOT NULL,
+                    actor varchar(191) NOT NULL,
+                    reason varchar(1000) NULL,
+                    context jsonb NULL,
+                    created_at timestamptz(6) NOT NULL DEFAULT now(),
+                    CONSTRAINT {$p}pk_messaging_audit_log PRIMARY KEY (id)
+                )
+                SQL,
+            <<<SQL
+                CREATE INDEX {$p}ix_audit_subject ON {$p}messaging_audit_log (subject_type, subject_id)
+                SQL,
+            <<<SQL
+                CREATE INDEX {$p}ix_audit_tenant_time ON {$p}messaging_audit_log (tenant_id, created_at)
+                SQL,
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function mysql(string $p): array
+    {
+        return [
+            <<<SQL
+                CREATE TABLE {$p}messaging_audit_log (
+                    id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    action VARCHAR(64) NOT NULL,
+                    subject_type VARCHAR(40) NOT NULL,
+                    subject_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    actor VARCHAR(191) NOT NULL,
+                    reason VARCHAR(1000) NULL,
+                    context JSON NULL,
+                    created_at DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
+                    PRIMARY KEY (id),
+                    KEY {$p}ix_audit_subject (subject_type, subject_id),
+                    KEY {$p}ix_audit_tenant_time (tenant_id, created_at)
+                ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin
+                SQL,
+        ];
+    }
+};

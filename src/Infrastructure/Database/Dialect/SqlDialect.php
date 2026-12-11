@@ -1,0 +1,51 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Gajendrarahul\ReliableMessaging\Infrastructure\Database\Dialect;
+
+/**
+ * Engine-specific SQL fragments. Table and column names passed in must come
+ * from TableNames and from constants, never from input.
+ */
+interface SqlDialect
+{
+    /** The database's current UTC time with microseconds. */
+    public function dbNow(): string;
+
+    /** $expression plus a number of seconds given by ONE "?" binding. */
+    public function addSeconds(string $expression): string;
+
+    public function isolationStatement(): string;
+
+    /** True when the isolation statement must run before BEGIN, false when right after it. */
+    public function isolationPrecedesBegin(): bool;
+
+    /**
+     * Statements to run inside an LRM-owned transaction. Empty where the engine
+     * has no transaction-scoped timeouts.
+     *
+     * @return list<string>
+     */
+    public function lockTimeoutStatements(int $lockTimeoutSeconds, ?int $statementTimeoutSeconds): array;
+
+    /**
+     * An INSERT with one "?" per column that does nothing on a unique conflict
+     * and raises no error.
+     *
+     * @param  non-empty-list<string>  $columns
+     * @param  non-empty-list<string>  $conflictColumns
+     * @param  string|null  $conflictPredicate  the partial index predicate (PostgreSQL only)
+     */
+    public function upsertIgnore(string $table, array $columns, array $conflictColumns, ?string $conflictPredicate = null): string;
+
+    /**
+     * An INSERT with one "?" per column that, on a unique conflict, adds one to
+     * $counterColumn and sets $touchColumns to the database time.
+     *
+     * @param  non-empty-list<string>  $columns
+     * @param  non-empty-list<string>  $conflictColumns
+     * @param  list<string>  $touchColumns
+     */
+    public function upsertIncrement(string $table, array $columns, array $conflictColumns, string $counterColumn, array $touchColumns = []): string;
+}

@@ -1,0 +1,277 @@
+# Contracts
+
+These are the public contracts (semver-stable from 1.0) and the internal contracts (marked `@internal`, which may change in minor releases). Signatures are PHP 8.3. Every contract file declares `strict_types=1`. Value objects referenced here are `final readonly` classes in `Domain\*`.
+
+Each contract below was checked against the interface admission rule ([dependency-rules](../architecture/dependency-rules.md#interface-admission-rule)): (a) ≥ 2 implementations, (b) host-provided, or (c) isolates an external effect.
+
+---
+
+## OutboxableEvent (public, host-implemented, rule b)
+
+```php
+interface OutboxableEvent
+{
+    /** Lowercase dotted type, e.g. "order.placed". Must match ^[a-z0-9]+(?:[._-][a-z0-9]+)*$, ≤150 chars. */
+    public function eventType(): string;
+    /** ≥ 1. Increment on breaking payload changes (ADR-017). */
+    public function schemaVersion(): int;
+    public function aggregateType(): string;          // ≤100 chars, non-empty
+    public function aggregateId(): string;            // ≤191 chars, non-empty
+    /** @return array<string, mixed> JSON-serializable; no objects except JsonSerializable; no resources/closures. */
+    public function payload(): array;
+    /** Stable key for deduplicating the SAME fact, or null. ≤191 chars. */
+    public function idempotencyKey(): ?string;
+    /** When the fact occurred; null → recording time. */
+    public function occurredAt(): ?\DateTimeImmutable;
+}
+```
+Errors: invalid values raise `InvalidOutboxableEvent` (with the field name) from the recorder. The contract itself never throws by design. An optional trait `RecordsAsOutboxEvent` supplies defaults: `schemaVersion() = 1`, `idempotencyKey() = null`, `occurredAt() = null`.
+
+## OutboxRecorder (public, rule a: `DbOutboxRecorder`, `Testing\FakeOutboxRecorder`)
+
+```php
+interface OutboxRecorder
+{
+    /**
+     * Persist the message and its planned deliveries on the resolved connection inside its CURRENT transaction.
+     * @throws OutboxTransactionRequired  no open transaction on the resolved connection
+     * @throws TenantContextMissing        tenancy mode requires a tenant and none resolved
+     * @throws InvalidOutboxableEvent      validation failure (event type, lengths, schema version)
+     * @throws PayloadTooLarge             serialized payload > outbox.max_payload_bytes
+     * @throws IdempotencyConflict         same idempotency key recorded earlier with a different payload_hash
+     * @throws \Illuminate\Database\QueryException  database errors propagate unchanged (host transaction decides)
+     */
+    public function record(OutboxableEvent $event, ?RecordOptions $options = null): RecordedMessage;
+}
+```
+`RecordOptions`: `forTenant(TenantContext)`, `onConnection(string)`, `withCorrelationId(string)`, `withCausationId(string)`, `withMetadata(array)`.
+`RecordedMessage`: `messageId`, `tenantId`, `duplicate: bool`, `deliveryCount: int`, `status`.
+
+## MessageRepository (internal, rule c: isolates SQL, fakeable)
+
+```php
+interface MessageRepository extends TenantAwareRepository
+{
+    /** Idempotent insert. Returns the stored identity, which differs from $draft->id when duplicate. */
+    public function insert(TenantContext $t, MessageDraft $draft, int $deliveryCount): StoredMessageRef;
+    public function find(TenantContext $t, MessageId $id): ?MessageRecord;
+    /** Locks the row (FOR UPDATE) and recomputes status from deliveries; must run inside a TransactionRunner transaction. */
+    public function settle(TenantContext $t, MessageId $id): MessageStatus;
+    /** @return list<MessageId> Pending messages with no non-terminal deliveries (settle sweep). */
+    public function findUnsettled(TenantContext $t, int $limit, int $minAgeSeconds): array;
+    public function pruneCompleted(TenantContext $t, \DateTimeImmutable $before, int $chunk): int;
+}
+```
+
+## DeliveryRepository (internal)
+
+```php
+interface DeliveryRepository extends TenantAwareRepository
+{
+    /** @param list<PlannedDelivery> $plan */
+    public function insertPlanned(TenantContext $t, MessageId $message, array $plan): void;
+    /** Conditional; returns new attempt number, or null if lease lost. Autocommit (T3). */
+    public function beginAttempt(TenantContext $t, DeliveryId $id, LeaseToken $lease, int $leaseSeconds): ?int;
+    /** T4 core: conditional status update. Returns false if lease lost (caller must not write anything else). */
+    public function complete(TenantContext $t, CompletionCommand $cmd): bool;
+    /** T5: release (no defer) or defer until; never consumes attempts. */
+    public function release(TenantContext $t, DeliveryId $id, LeaseToken $lease, ?int $deferSeconds, ?DeferReason $reason): bool;
+    public function cancelPendingForEndpoint(TenantContext $t, EndpointId $endpoint): int;
+    /** @return list<DeliveryRecord> */
+    public function findDeadLetters(TenantContext $t, DeadLetterFilter $f, int $limit): array;
+    public function replay(TenantContext $t, DeliveryId $id, int $attemptBudget, int $delaySeconds): bool;
+    public function discard(TenantContext $t, DeliveryId $id): bool;
+}
+```
+Every conditional method returns `bool` or `?int`. "Not matched" is a normal outcome, not an exception. Database failures throw `QueryException`.
+
+## MessageClaimStrategy (internal, rule a: PostgreSQL and MySQL)
+
+```php
+interface MessageClaimStrategy
+{
+    /** T2. Returns leased rows; empty list when nothing eligible. Never blocks on locked rows. */
+    public function claim(TenantContext $t, ClaimTarget $target, ClaimRequest $request): ClaimBatch;
+    /** T6 selection: rows with expired leases, locked with SKIP LOCKED, inside the caller's transaction. */
+    public function lockExpired(TenantContext $t, ClaimTarget $target, int $limit): array;
+    public function supports(DatabaseCapabilities $caps): bool;
+}
+```
+`ClaimRequest`: `batchSize` (1..500), `leaseSeconds`, `workerId`, `?list<string> tenantFilter` (shared-mode pinning), `?list<string> excludeTenants`.
+`ClaimBatch`: `leaseToken`, `list<LeasedRow>`.
+Errors: `UnsupportedDatabase` from the factory when no strategy supports the detected capabilities. **There is no fallback strategy.**
+
+## TransportDriver (public, rule a/c: `HttpTransportDriver`, `FakeTransport`)
+
+See [transport-contracts](transport-contracts.md). It never throws for delivery outcomes and returns `TransportResult`. It throws only `TransportMisconfigured` (a programming or configuration error).
+
+## MessageSerializer (internal, rule c)
+
+```php
+interface MessageSerializer
+{
+    /** Canonical JSON (JSON_THROW_ON_ERROR|UNESCAPED_SLASHES|UNESCAPED_UNICODE|PRESERVE_ZERO_FRACTION), depth ≤ 64. @throws InvalidPayload */
+    public function serializePayload(array $payload): string;
+    /** Deterministic envelope bytes from stored data; identical across retries. */
+    public function envelope(MessageRecord $message): string;
+    /** @return array<string,mixed> @throws InvalidPayload (not JSON object, depth, invalid UTF-8) */
+    public function decodeInbound(string $body, int $maxDepth = 64): array;
+}
+```
+
+## RetryPolicy (public, rule a: exponential jitter, fixed for tests; hosts may supply)
+
+```php
+interface RetryPolicy
+{
+    /** Pure: no I/O. Must be deterministic given RandomSource. */
+    public function decide(RetryContext $ctx): RetryDecision;
+}
+```
+`RetryContext`: `attemptNumber` (≥1, the attempt that just failed), `maxAttempts`, `failureClass`, `?retryAfterSeconds`, `direction` (`outbound`/`inbound`).
+`RetryDecision`: `retry(int delaySeconds)` | `deadLetter(string reasonCode)`. Contract rule: implementations **must** return `deadLetter` when `attemptNumber >= maxAttempts` or `failureClass !== transient`. The pipeline enforces this as well, so a host policy cannot cause unbounded retries.
+
+## CircuitBreaker (internal, rule c)
+
+```php
+interface CircuitBreaker
+{
+    /** Conditional-update based; never blocks. */
+    public function acquire(TenantContext $t, EndpointId $endpoint): CircuitDecision; // Allow | AllowProbe(ProbeToken) | Defer(int seconds, DeferReason)
+    /** Called INSIDE T4 (after delivery update, before settle) per global lock order. */
+    public function recordOutcome(TenantContext $t, EndpointId $endpoint, CircuitDecision $decision, AttemptOutcome $outcome): ?CircuitTransition;
+}
+```
+Errors: database errors propagate. If the breaker row is missing, `acquire` upserts it and returns `Allow`.
+
+## SignatureSigner (public, rule c; one implementation in v1 but host-replaceable for alternate schemes)
+
+```php
+interface SignatureSigner
+{
+    /** @param non-empty-list<SigningSecret> $secrets current first, then non-expired previous */
+    public function sign(string $messageId, int $timestamp, string $body, array $secrets): SignatureHeaders;
+    public function scheme(): string; // "standard_webhooks_v1"
+}
+```
+Errors: `InvalidSecret` for an undecodable secret, which the pipeline classifies as `configuration`.
+
+## InboundSignatureVerifier (public, rule b/a)
+
+```php
+interface InboundSignatureVerifier
+{
+    /** Must use constant-time comparison; must check timestamp tolerance; must not throw on bad input. */
+    public function verify(InboundRequest $request, SourceDefinition $source, InboundSecrets $secrets): VerificationResult;
+    public function method(): string; // stored in inbox_messages.verification_method
+}
+```
+`VerificationResult`: `verified(?string externalId, ?\DateTimeImmutable signedAt)` | `rejected(RejectionReason)`. The reasons are `missing_headers`, `bad_signature`, `timestamp_out_of_tolerance`, `malformed`. The reason is logged and **never** returned to the sender beyond a generic 401.
+
+## TenantContextResolver (public, rule b)
+
+```php
+interface TenantContextResolver
+{
+    /** @throws TenantContextMissing when tenancy is required and none is active */
+    public function current(): TenantContext;
+    /** Routing data only (route params, host). Return null for unknown tenant → 404. Must not read the body. */
+    public function forInboundRequest(InboundRequest $request, SourceDefinition $source): ?TenantContext;
+}
+```
+`InboundRequest` is a Domain value object built by `InboxController` from the Laravel request. It holds `host`, `path`, `routeParameters`, `headers` (lowercased names) and `body`. Using it keeps `Contracts\` free of `Illuminate\*`, as [dependency-rules](../architecture/dependency-rules.md) requires. Implementations must not read `body`. A PHPStan rule cannot enforce that, so it is a documented contract obligation, and `InboundTenantSpoofTest` checks it for the default resolvers.
+
+## TenantConnectionResolver (public, rule b)
+
+```php
+interface TenantConnectionResolver
+{
+    /** @throws UnknownTenant */
+    public function connectionFor(string $tenantId): string;
+}
+```
+
+## TenantDatabaseManager (public, rule b)
+
+```php
+interface TenantDatabaseManager
+{
+    /** @return iterable<string> tenant ids to serve; only fully-migrated tenants. */
+    public function tenants(): iterable;
+    public function activate(TenantContext $tenant): void;
+    public function deactivate(TenantContext $tenant): void;   // must be idempotent; must not throw for already-inactive
+    public function migrate(TenantContext $tenant): void;
+    /** Optional identity check (connection-management); return null to skip. */
+    public function expectedDatabaseName(TenantContext $tenant): ?string;
+}
+```
+
+## TenantAwareRepository (internal marker)
+
+```php
+/** Every public method's FIRST parameter MUST be TenantContext. Enforced by a PHPStan rule (P1). */
+interface TenantAwareRepository {}
+```
+
+## InboxProcessor (public, rule b)
+
+```php
+interface InboxProcessor
+{
+    /**
+     * Apply business effects for one inbox message.
+     * Runs INSIDE a transaction on $context->connectionName(); use that connection for every write.
+     * Return normally = success (committed together with status=processed).
+     * Throw PermanentProcessingFailure = dead-letter now (transaction rolled back).
+     * Throw anything else = transient (rolled back, retried per RetryPolicy).
+     * Do NOT commit, rollback or open a new transaction on that connection; nested savepoints via
+     * DB::transaction() are permitted. External side effects should be recorded via Messaging::record().
+     */
+    public function process(InboxMessage $message, ProcessingContext $context): void;
+}
+```
+
+---
+
+## Internal contracts (rule c)
+
+| Contract | Purpose | Implementations |
+|---|---|---|
+| `TransactionRunner` | Run LRM-owned transactions (isolation, timeouts, buffer events until commit) | `DbTransactionRunner` |
+| `EventPublisher` | Dispatch lifecycle events after commit | `LaravelEventPublisher`, `RecordingEventPublisher` (tests) |
+| `WakeupNotifier` | Best-effort worker wake-up | `NullWakeupNotifier`, `RedisWakeupNotifier` |
+| `MetricsRecorder` | Counters, gauges, histograms | `NullMetricsRecorder`, `LogMetricsRecorder`, host adapters |
+| `SecretCipher` | Encrypt and decrypt endpoint secrets | `LaravelSecretCipher` |
+| `DnsResolver` | Resolve A/AAAA records | `SystemDnsResolver`, `StaticDnsResolver` (tests) |
+| `Clock` | In-process monotonic and wall time for durations | `SystemClock`, `FrozenClock` |
+| `IdGenerator` | UUIDv7 / UUIDv4 | `RamseyIdGenerator`, `SequenceIdGenerator` (tests) |
+| `RandomSource` | Jitter | `SecureRandomSource`, `SeededRandomSource` |
+| `InboundSecretProvider` | Secrets for (source, tenant) | `ConfigInboundSecretProvider` (hosts may bind their own for per-tenant secrets) |
+
+## Exception hierarchy
+
+```
+MessagingException (abstract, extends \RuntimeException)
+├── ConfigurationException
+│   ├── InvalidConfiguration          (boot-time validation)
+│   ├── InvalidEndpointConfiguration
+│   ├── UnsupportedDatabase           (capability check failed — no fallback)
+│   └── TransportMisconfigured
+├── RecordingException
+│   ├── OutboxTransactionRequired
+│   ├── InvalidOutboxableEvent
+│   ├── PayloadTooLarge
+│   └── IdempotencyConflict
+├── TenancyException
+│   ├── TenantContextMissing
+│   ├── UnknownTenant
+│   ├── TenantConnectionMismatch
+│   └── TenantIsolationViolation
+├── SecurityException
+│   ├── InvalidSecret
+│   └── SecretDecryptionFailed
+└── InboxException
+    ├── PermanentProcessingFailure    (thrown by host processors)
+    └── InvalidPayload
+```
+Exceptions never include secrets, signatures or payload contents in messages. They include ids only.

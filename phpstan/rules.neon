@@ -1,0 +1,5 @@
+# Custom LRM rules. See docs/architecture/dependency-rules.md ("Enforcement").
+rules:
+    - Gajendrarahul\ReliableMessaging\PHPStan\Rules\ForbiddenSqlOutsideDatabaseLayerRule
+    - Gajendrarahul\ReliableMessaging\PHPStan\Rules\TenantContextFirstParameterRule
+    - Gajendrarahul\ReliableMessaging\PHPStan\Rules\NoOperatorComparisonOnSignatureRule

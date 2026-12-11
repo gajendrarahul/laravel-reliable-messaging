@@ -1,0 +1,84 @@
+# Layer rules from docs/architecture/dependency-rules.md.
+# Shared by deptrac.yaml (the package) and tests/Fixtures/LayerViolation/deptrac.yaml
+# (the meta-test that proves a violation is reported).
+deptrac:
+  layers:
+    - name: Domain
+      collectors:
+        - type: classLike
+          value: ^Gajendrarahul\\ReliableMessaging\\Domain\\
+    - name: Contracts
+      collectors:
+        - type: classLike
+          value: ^Gajendrarahul\\ReliableMessaging\\(Contracts|Events)\\
+    - name: Application
+      collectors:
+        - type: classLike
+          value: ^Gajendrarahul\\ReliableMessaging\\Application\\
+    - name: Infrastructure
+      collectors:
+        - type: classLike
+          value: ^Gajendrarahul\\ReliableMessaging\\Infrastructure\\
+    - name: Integration
+      collectors:
+        - type: classLike
+          value: ^Gajendrarahul\\ReliableMessaging\\(Laravel|Testing)\\
+
+    # External layers. Classes outside every layer (PHP built-ins) are ignored.
+    - name: IlluminateDatabase
+      collectors:
+        - type: classLike
+          value: ^Illuminate\\Database\\
+    - name: IlluminateEncryption
+      collectors:
+        - type: classLike
+          value: ^Illuminate\\Contracts\\Encryption\\
+    - name: IlluminateRedis
+      collectors:
+        - type: classLike
+          value: ^Illuminate\\Redis\\
+    - name: Illuminate
+      collectors:
+        - type: classLike
+          value: ^Illuminate\\(?!Database\\|Contracts\\Encryption\\|Redis\\)
+    - name: Guzzle
+      collectors:
+        - type: classLike
+          value: ^GuzzleHttp\\
+    - name: RamseyUuid
+      collectors:
+        - type: classLike
+          value: ^Ramsey\\Uuid\\
+    - name: PsrLog
+      collectors:
+        - type: classLike
+          value: ^Psr\\Log\\
+
+  ruleset:
+    Domain: ~
+    Contracts:
+      - Domain
+    Application:
+      - Contracts
+      - Domain
+      - PsrLog
+    Infrastructure:
+      - Contracts
+      - Domain
+      - PsrLog
+      - IlluminateDatabase
+      - IlluminateEncryption
+      - IlluminateRedis
+      - Guzzle
+      - RamseyUuid
+    Integration:
+      - Domain
+      - Contracts
+      - Application
+      - Infrastructure
+      - IlluminateDatabase
+      - IlluminateEncryption
+      - IlluminateRedis
+      - Illuminate
+      - Guzzle
+      - PsrLog

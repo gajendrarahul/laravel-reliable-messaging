@@ -1,0 +1,9 @@
+# Meta-test config: the same layers as the package, applied to a fixture that
+# imports Illuminate into the Domain layer. deptrac must fail on it.
+imports:
+  - ../../../deptrac.layers.yaml
+
+deptrac:
+  paths:
+    - ./src
+  cache_file: ../../../build/deptrac-fixture.cache

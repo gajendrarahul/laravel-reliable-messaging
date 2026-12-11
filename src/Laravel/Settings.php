@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Gajendrarahul\ReliableMessaging\Laravel;
+
+use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
+
+/** The validated database and tenancy configuration. */
+final readonly class Settings
+{
+    /**
+     * @param  class-string|null  $contextResolver
+     * @param  class-string|null  $connectionResolver
+     * @param  class-string|null  $databaseManager
+     */
+    public function __construct(
+        public ?string $connection,
+        public string $tablePrefix,
+        public int $mysqlLockWaitTimeout,
+        public int $pgsqlLockTimeout,
+        public int $pgsqlStatementTimeout,
+        public TenancyMode $tenancyMode,
+        public ?string $contextResolver,
+        public ?string $connectionResolver,
+        public ?string $databaseManager,
+        public bool $purgeOnDeactivate,
+        public int $maxOpenTenantConnections,
+        public int $failedTenantBackoffSeconds,
+    ) {}
+}

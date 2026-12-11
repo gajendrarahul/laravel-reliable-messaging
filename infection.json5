@@ -1,0 +1,16 @@
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    // Mutation testing covers the Domain layer only (docs/testing/testing-strategy.md).
+    // It runs nightly, not on pull requests.
+    "source": {
+        "directories": ["src/Domain"]
+    },
+    "testFrameworkOptions": "--testsuite=Unit",
+    "logs": {
+        "text": "build/infection.log",
+        "summary": "build/infection-summary.log"
+    },
+    "mutators": {
+        "@default": true
+    }
+}

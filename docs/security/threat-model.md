@@ -1,0 +1,32 @@
+# Threat Model (STRIDE)
+
+Assets: endpoint secrets, inbound secrets, payloads (may contain personal or financial data), the delivery integrity guarantee, tenant isolation, the internal network (SSRF target), worker availability.
+
+| # | Threat | STRIDE | Vector | Mitigation | Residual risk | Test |
+|---|---|---|---|---|---|---|
+| T1 | Forged inbound webhook | Spoofing | An attacker POSTs to the inbox route | HMAC verification, no "none" verifier, constant-time compare | Secret leakage at the sender | `ForgedSignatureTest` |
+| T2 | Replay of a captured inbound request | Spoofing / Tampering | The attacker resends a valid request | ±300 s timestamp tolerance + durable id dedup | Replay within 300 s of a *new* id is impossible without the secret (the id is signed) | `ReplayWindowTest` |
+| T3 | Body tampering | Tampering | MITM modifies the body | The signature covers id, timestamp and full body bytes. TLS. | none | `TamperedBodyTest` |
+| T4 | SSRF to internal services or cloud metadata | Elevation / Info disclosure | A tenant configures `https://169.254.169.254/` or `https://internal.corp` | IP-range blocklist after DNS resolution, pinning, port allowlist, no redirects | Operator allowlists (`allowed_cidrs`) reintroduce risk by design | `SsrfVectorsTest` |
+| T5 | DNS rebinding | Elevation | DNS answers public at save time and private at send time, or between check and connect | Resolution at send time, then the connection is pinned to the validated IP (`CURLOPT_RESOLVE`), and the connected IP is checked with `on_stats` | none known | `DnsRebindingTest` |
+| T6 | Redirect to an internal host | Elevation | The endpoint returns `302 Location: http://10.0.0.1` | Redirects are never followed | none | `RedirectTest` |
+| T7 | Secret disclosure from the database | Info disclosure | A DB dump or backup leak | Secrets encrypted with APP_KEY (stored separately from the DB) | APP_KEY compromise as well. Mitigated by rotation. | `SecretAtRestTest` |
+| T8 | Secret disclosure in logs or errors | Info disclosure | Exception messages, debug logs, attempt rows | Redactor applied to all outbound text. Events have no secrets. Exceptions carry ids only. | Host listeners that log raw data | `CanarySecretTest` |
+| T9 | Cross-tenant data access | Info disclosure | A bug passes a foreign id, or the tenant is spoofed in an inbound body | Tenant predicates on every query, tenant from routing only, isolation suite | Host resolver bugs | Isolation suite |
+| T10 | Cross-tenant signing | Spoofing | A delivery signed with another tenant's secret | The endpoint is loaded by `(id, tenant_id)` of the delivery | none | `CrossTenantSigningTest` |
+| T11 | Resource exhaustion by large responses | DoS | The endpoint streams gigabytes | Streamed read capped at 64 KiB, timeouts | none | `LargeResponseTest` |
+| T12 | Resource exhaustion by slow endpoints | DoS | The endpoint holds connections open | Total and connect timeouts, circuit breaker | Workers occupied for up to `timeout` | `SlowlorisTest` |
+| T13 | Inbox flood | DoS | High-rate POSTs with invalid signatures | Cheap rejection before any DB write, plus host rate limiting middleware | Verification CPU cost (HMAC is cheap) | Load test (P11) |
+| T14 | Inbox storage flood with valid signatures | DoS | A compromised sender secret | Dedup, body size limit, alerting on ingest rate | Requires the sender's secret | n/a |
+| T15 | Payload injection into logs | Tampering | Payload contains log-forging newlines | Payloads are never logged. Excerpts are stored, not logged. Structured logging (JSON) escapes. | none | `LogInjectionTest` |
+| T16 | Lease token guessing to hijack completion | Tampering | Requires DB write access anyway | UUIDv4 tokens, conditional writes | n/a (needs DB access) | n/a |
+| T17 | Operator mistake (mass replay or discard across tenants) | Repudiation / Tampering | CLI misuse | `--tenant`/`--all-tenants` required, confirmation, dry-run, audit log with actor and reason | Shell access is trusted | `BulkCommandScopeTest` |
+| T18 | Downgrade to HTTP | Info disclosure | A tenant configures `http://` | Rejected unless two flags are set. Health warns. | Explicit operator opt-in | `InsecureSchemeTest` |
+| T19 | TLS MITM | Spoofing / Info disclosure | Invalid certificate | `verify = true` always, hostname verification preserved with pinning | Compromised CAs | `TlsVerificationTest` |
+| T20 | Timing attack on signature comparison | Info disclosure | Measuring response times | `hash_equals` | none | Static rule: no `==` on signatures |
+| T21 | Header injection via endpoint URL or event type | Tampering | CRLF in values | URL parsed and validated. Event type regex. Guzzle rejects CRLF in headers. | none | `HeaderInjectionTest` |
+| T22 | Decompression bomb | DoS | `Content-Encoding: gzip` response | `Accept-Encoding: identity`. Guzzle `decode_content = false`. Raw bytes capped. | none | `CompressionTest` |
+
+## Out of scope for the threat model
+
+A compromised host application or APP_KEY, a compromised database administrator, and sender-side secret management.

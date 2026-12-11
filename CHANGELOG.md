@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) as described in [docs/release/versioning-policy.md](docs/release/versioning-policy.md).
+
+## [Unreleased]
+
+### Added
+
+- Phase 0 foundation: Composer package `gajendrarahul/laravel-reliable-messaging` (namespace `Gajendrarahul\ReliableMessaging\`).
+- Service provider skeleton that merges and publishes `config/reliable-messaging.php` (tag `reliable-messaging-config`).
+- Tooling: PHPUnit suites, Orchestra Testbench, PHPStan level 9 with Larastan, Pint, deptrac layer rules, Infection.
+- Custom PHPStan rules: engine-specific SQL only in `Infrastructure\Database`, `TenantContext` first on tenant-aware repositories, no operator comparison of signatures.
+- `docker-compose.test.yml` with PostgreSQL 15 and 18 and MySQL 8.4 and 9.
+- GitHub Actions CI with a pull-request matrix and a nightly full matrix.
+- Phase 1: migrations for the eight tables on PostgreSQL and MySQL (publish tag `reliable-messaging-migrations`), plus an optional tenant claim index.
+- Database capability checks that refuse unsafe servers, SQL dialects, and a transaction runner that publishes events only after commit.
+- Single, shared-database and separate-database tenancy with guaranteed tenant deactivation and a connection identity check.
+- Dependency `ramsey/uuid` for UUIDv7 identifiers.
+
+### Removed
+
+- Laravel 11 support, before the first release: its security support has ended and Composer refuses to install it by default.

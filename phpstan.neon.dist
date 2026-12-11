@@ -1,0 +1,16 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+    - phpstan/rules.neon
+
+parameters:
+    level: 9
+    paths:
+        - src
+        - config
+        - phpstan
+        - tests
+    excludePaths:
+        - tests/Fixtures/*
+        - tests/Unit/PHPStan/Fixture/*
+    treatPhpDocTypesAsCertain: false
+    reportUnmatchedIgnoredErrors: true

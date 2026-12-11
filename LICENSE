@@ -1,0 +1,9 @@
+LICENSE NOT YET CHOSEN
+
+The license for gajendrarahul/laravel-reliable-messaging is an open decision
+(OD-02 in docs/architecture/open-decisions.md; the recommendation is MIT).
+
+Until a license is chosen and this file is replaced, no license is granted:
+all rights are reserved by the copyright holder. composer.json declares
+"proprietary" for the same reason. Both must be updated before the first
+release (docs/release/release-checklist.md).

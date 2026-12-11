@@ -1,0 +1,142 @@
+# CI for Laravel Reliable Messaging. Matrix: docs/testing/testing-strategy.md ("CI matrix").
+# Third-party actions are pinned by commit SHA (docs/implementation/phase-00-foundation.md, section 14).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 2 * * *" # nightly full matrix
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Run the full (nightly) matrix
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  COMPOSER_NO_INTERACTION: "1"
+
+jobs:
+  matrix:
+    name: Build matrix
+    runs-on: ubuntu-24.04
+    outputs:
+      tests: ${{ steps.build.outputs.tests }}
+      full: ${{ steps.build.outputs.full }}
+    steps:
+      - id: build
+        shell: python3 {0}
+        env:
+          FULL: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full) }}
+        run: |
+          import json, os
+
+          full = os.environ["FULL"] == "true"
+          testbench = {"12": "10", "13": "11"}
+          # The PHP floor is 8.3. Laravel 11 was dropped before 1.0 (ACR-001).
+          if full:
+              combos = [(p, l) for p in ("8.3", "8.4", "8.5") for l in ("12", "13")]
+              deps = {"stable": ["pgsql15", "pgsql18", "mysql84", "mysql9"], "lowest": ["pgsql15", "mysql84"]}
+          else:
+              combos = [("8.3", "12"), ("8.3", "13"), ("8.5", "12"), ("8.5", "13")]
+              deps = {"stable": ["pgsql18", "mysql84"]}
+
+          cells = [
+              {"php": p, "laravel": l, "testbench": testbench[l], "deps": d, "db": db, "experimental": False}
+              for p, l in combos for d, dbs in deps.items() for db in dbs
+          ]
+          if full:
+              # PHP 8.6 is outside Laravel 13's declared range: allowed to fail (technology-decisions section 3).
+              cells.append({"php": "8.6", "laravel": "13", "testbench": "11", "deps": "stable", "db": "pgsql18", "experimental": True})
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("tests=" + json.dumps({"include": cells}) + "\n")
+              out.write("full=" + ("true" if full else "false") + "\n")
+
+  static:
+    name: Static analysis (PHP 8.3)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.3"
+          coverage: none
+          tools: composer:v2
+      - name: Validate composer.json
+        run: composer validate --strict
+      - name: Install dependencies
+        run: composer update --prefer-stable --no-progress
+      - name: Security audit
+        run: composer audit
+      - name: Pint
+        run: vendor/bin/pint --test
+      - name: PHPStan (level 9, Larastan, custom rules)
+        run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
+      - name: deptrac
+        run: vendor/bin/deptrac analyse --no-progress
+
+  tests:
+    name: PHP ${{ matrix.php }} · Laravel ${{ matrix.laravel }} · ${{ matrix.deps }} · ${{ matrix.db }}
+    needs: matrix
+    runs-on: ubuntu-24.04
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.matrix.outputs.tests) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_pgsql, pdo_mysql, curl, mbstring
+          coverage: none
+          tools: composer:v2
+      - name: Start ${{ matrix.db }}
+        run: docker compose -f docker-compose.test.yml up -d --wait ${{ matrix.db }}
+      - name: Pin Laravel ${{ matrix.laravel }}
+        run: |
+          composer require "illuminate/support:^${{ matrix.laravel }}.0" --no-update
+          composer require --dev "orchestra/testbench:^${{ matrix.testbench }}.0" --no-update
+      - name: Install dependencies (${{ matrix.deps }})
+        run: composer update --prefer-${{ matrix.deps }} --no-progress
+      - name: Installed versions
+        run: composer show laravel/framework orchestra/testbench phpunit/phpunit larastan/larastan phpstan/phpstan
+      - name: PHPUnit (all suites)
+        env:
+          LRM_TEST_DATABASES: ${{ matrix.db }}
+        run: vendor/bin/phpunit --no-progress
+      - name: PHPStan on this dependency set
+        if: matrix.deps == 'lowest'
+        run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
+
+  mutation:
+    name: Mutation testing (Domain)
+    needs: matrix
+    if: needs.matrix.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.3"
+          coverage: pcov
+          tools: composer:v2
+      - run: composer update --prefer-stable --no-progress
+      - name: Infection
+        # Infection exits with an error when src/Domain has no PHP files (true until P1).
+        run: |
+          if find src/Domain -name '*.php' | grep -q .; then
+            composer mutation
+          else
+            echo "::notice::src/Domain has no PHP files yet; mutation testing skipped."
+          fi

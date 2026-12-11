@@ -1,0 +1,7 @@
+imports:
+  - deptrac.layers.yaml
+
+deptrac:
+  paths:
+    - ./src
+  cache_file: .deptrac.cache

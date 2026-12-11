@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\UnsupportedDatabase;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+
+// Schema: Laravel Reliable Messaging, docs/database/schema-specification.md.
+return new class extends Migration
+{
+    public function getConnection(): ?string
+    {
+        // In separate-database mode the connection is chosen by whoever runs
+        // the migration (--database or the tenancy layer).
+        if (config('reliable-messaging.tenancy.mode') === 'separate') {
+            return null;
+        }
+
+        $connection = config('reliable-messaging.database.connection');
+
+        return is_string($connection) ? $connection : null;
+    }
+
+    public function up(): void
+    {
+        $db = DB::connection($this->getConnection());
+        $prefix = config('reliable-messaging.database.table_prefix');
+        $p = $db->getTablePrefix().(new TableNames(is_string($prefix) ? $prefix : ''))->prefix;
+
+        foreach ($this->statements($db, $p) as $statement) {
+            $db->statement($statement);
+        }
+    }
+
+    public function down(): void
+    {
+        $db = DB::connection($this->getConnection());
+        $prefix = config('reliable-messaging.database.table_prefix');
+        $p = $db->getTablePrefix().(new TableNames(is_string($prefix) ? $prefix : ''))->prefix;
+
+        $db->statement("DROP TABLE IF EXISTS {$p}webhook_endpoints");
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function statements(Connection $db, string $p): array
+    {
+        return match ($db->getDriverName()) {
+            'pgsql' => $this->postgres($p),
+            'mysql' => $this->mysql($p),
+            default => throw UnsupportedDatabase::driver($db->getDriverName()),
+        };
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function postgres(string $p): array
+    {
+        return [
+            <<<SQL
+                CREATE TABLE {$p}webhook_endpoints (
+                    id uuid NOT NULL,
+                    tenant_id varchar(64) NOT NULL,
+                    name varchar(150) NOT NULL,
+                    url varchar(2048) NOT NULL,
+                    enabled boolean NOT NULL DEFAULT true,
+                    event_types jsonb NOT NULL,
+                    secret_encrypted text NOT NULL,
+                    secret_version integer NOT NULL DEFAULT 1,
+                    previous_secret_encrypted text NULL,
+                    previous_secret_expires_at timestamptz(6) NULL,
+                    timeout_seconds smallint NULL,
+                    connect_timeout_seconds smallint NULL,
+                    max_attempts smallint NULL,
+                    allow_insecure_http boolean NOT NULL DEFAULT false,
+                    config_version integer NOT NULL DEFAULT 1,
+                    archived_at timestamptz(6) NULL,
+                    created_at timestamptz(6) NOT NULL DEFAULT now(),
+                    updated_at timestamptz(6) NOT NULL DEFAULT now(),
+                    CONSTRAINT {$p}pk_webhook_endpoints PRIMARY KEY (id),
+                    CONSTRAINT {$p}uq_webhook_endpoints_name UNIQUE (tenant_id, name),
+                    CONSTRAINT {$p}ck_webhook_endpoints_timeout CHECK (timeout_seconds BETWEEN 1 AND 60),
+                    CONSTRAINT {$p}ck_webhook_endpoints_connect_timeout CHECK (connect_timeout_seconds BETWEEN 1 AND 30),
+                    CONSTRAINT {$p}ck_webhook_endpoints_max_attempts CHECK (max_attempts BETWEEN 1 AND 50)
+                )
+                SQL,
+            <<<SQL
+                CREATE INDEX {$p}ix_webhook_endpoints_planning ON {$p}webhook_endpoints (tenant_id, archived_at)
+                SQL,
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function mysql(string $p): array
+    {
+        return [
+            <<<SQL
+                CREATE TABLE {$p}webhook_endpoints (
+                    id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    name VARCHAR(150) NOT NULL,
+                    url VARCHAR(2048) NOT NULL,
+                    enabled TINYINT(1) NOT NULL DEFAULT 1,
+                    event_types JSON NOT NULL,
+                    secret_encrypted TEXT NOT NULL,
+                    secret_version INT NOT NULL DEFAULT 1,
+                    previous_secret_encrypted TEXT NULL,
+                    previous_secret_expires_at DATETIME(6) NULL,
+                    timeout_seconds SMALLINT NULL,
+                    connect_timeout_seconds SMALLINT NULL,
+                    max_attempts SMALLINT NULL,
+                    allow_insecure_http TINYINT(1) NOT NULL DEFAULT 0,
+                    config_version INT NOT NULL DEFAULT 1,
+                    archived_at DATETIME(6) NULL,
+                    created_at DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
+                    updated_at DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
+                    PRIMARY KEY (id),
+                    UNIQUE KEY {$p}uq_webhook_endpoints_name (tenant_id, name),
+                    KEY {$p}ix_webhook_endpoints_planning (tenant_id, archived_at),
+                    CONSTRAINT {$p}ck_webhook_endpoints_timeout CHECK (timeout_seconds BETWEEN 1 AND 60),
+                    CONSTRAINT {$p}ck_webhook_endpoints_connect_timeout CHECK (connect_timeout_seconds BETWEEN 1 AND 30),
+                    CONSTRAINT {$p}ck_webhook_endpoints_max_attempts CHECK (max_attempts BETWEEN 1 AND 50)
+                ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin
+                SQL,
+        ];
+    }
+};

@@ -1,0 +1,170 @@
+<?php
+
+declare(strict_types=1);
+
+use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\UnsupportedDatabase;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+
+// Schema: Laravel Reliable Messaging, docs/database/schema-specification.md.
+return new class extends Migration
+{
+    public function getConnection(): ?string
+    {
+        // In separate-database mode the connection is chosen by whoever runs
+        // the migration (--database or the tenancy layer).
+        if (config('reliable-messaging.tenancy.mode') === 'separate') {
+            return null;
+        }
+
+        $connection = config('reliable-messaging.database.connection');
+
+        return is_string($connection) ? $connection : null;
+    }
+
+    public function up(): void
+    {
+        $db = DB::connection($this->getConnection());
+        $prefix = config('reliable-messaging.database.table_prefix');
+        $p = $db->getTablePrefix().(new TableNames(is_string($prefix) ? $prefix : ''))->prefix;
+
+        foreach ($this->statements($db, $p) as $statement) {
+            $db->statement($statement);
+        }
+    }
+
+    public function down(): void
+    {
+        $db = DB::connection($this->getConnection());
+        $prefix = config('reliable-messaging.database.table_prefix');
+        $p = $db->getTablePrefix().(new TableNames(is_string($prefix) ? $prefix : ''))->prefix;
+
+        $db->statement("DROP TABLE IF EXISTS {$p}outbox_deliveries");
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function statements(Connection $db, string $p): array
+    {
+        return match ($db->getDriverName()) {
+            'pgsql' => $this->postgres($p),
+            'mysql' => $this->mysql($p),
+            default => throw UnsupportedDatabase::driver($db->getDriverName()),
+        };
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function postgres(string $p): array
+    {
+        return [
+            <<<SQL
+                CREATE TABLE {$p}outbox_deliveries (
+                    id uuid NOT NULL,
+                    tenant_id varchar(64) NOT NULL,
+                    message_id uuid NOT NULL,
+                    endpoint_id uuid NOT NULL,
+                    status varchar(20) NOT NULL DEFAULT 'pending',
+                    attempt_count smallint NOT NULL DEFAULT 0,
+                    max_attempts smallint NOT NULL,
+                    deferral_count integer NOT NULL DEFAULT 0,
+                    replay_count smallint NOT NULL DEFAULT 0,
+                    available_at timestamptz(6) NOT NULL,
+                    lease_token uuid NULL,
+                    lease_expires_at timestamptz(6) NULL,
+                    leased_by varchar(150) NULL,
+                    claimed_at timestamptz(6) NULL,
+                    attempt_started_at timestamptz(6) NULL,
+                    last_attempt_at timestamptz(6) NULL,
+                    last_failure_class varchar(20) NULL,
+                    last_failure_code varchar(64) NULL,
+                    last_http_status smallint NULL,
+                    endpoint_config_version integer NOT NULL,
+                    delivered_at timestamptz(6) NULL,
+                    dead_lettered_at timestamptz(6) NULL,
+                    cancelled_at timestamptz(6) NULL,
+                    created_at timestamptz(6) NOT NULL DEFAULT now(),
+                    updated_at timestamptz(6) NOT NULL DEFAULT now(),
+                    CONSTRAINT {$p}pk_outbox_deliveries PRIMARY KEY (id),
+                    CONSTRAINT {$p}uq_outbox_deliveries_message_endpoint UNIQUE (message_id, endpoint_id),
+                    CONSTRAINT {$p}ck_outbox_deliveries_status CHECK (status IN ('pending', 'in_flight', 'delivered', 'dead_lettered', 'cancelled')),
+                    CONSTRAINT {$p}ck_outbox_deliveries_failure_class CHECK (last_failure_class IN ('transient', 'permanent', 'security', 'configuration')),
+                    CONSTRAINT {$p}ck_outbox_deliveries_lease CHECK (
+                        (status <> 'in_flight' AND lease_token IS NULL)
+                        OR (status = 'in_flight' AND lease_token IS NOT NULL AND lease_expires_at IS NOT NULL)
+                    ),
+                    CONSTRAINT {$p}fk_outbox_deliveries_message FOREIGN KEY (message_id) REFERENCES {$p}outbox_messages (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+                    CONSTRAINT {$p}fk_outbox_deliveries_endpoint FOREIGN KEY (endpoint_id) REFERENCES {$p}webhook_endpoints (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+                )
+                SQL,
+            <<<SQL
+                CREATE INDEX {$p}ix_deliveries_claim ON {$p}outbox_deliveries (available_at) WHERE status = 'pending'
+                SQL,
+            <<<SQL
+                CREATE INDEX {$p}ix_deliveries_lease ON {$p}outbox_deliveries (lease_expires_at) WHERE status = 'in_flight'
+                SQL,
+            <<<SQL
+                CREATE INDEX {$p}ix_deliveries_dlq ON {$p}outbox_deliveries (tenant_id, dead_lettered_at) WHERE status = 'dead_lettered'
+                SQL,
+            <<<SQL
+                CREATE INDEX {$p}ix_deliveries_endpoint ON {$p}outbox_deliveries (endpoint_id, status)
+                SQL,
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function mysql(string $p): array
+    {
+        return [
+            <<<SQL
+                CREATE TABLE {$p}outbox_deliveries (
+                    id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    message_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    endpoint_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    status VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'pending',
+                    attempt_count SMALLINT NOT NULL DEFAULT 0,
+                    max_attempts SMALLINT NOT NULL,
+                    deferral_count INT NOT NULL DEFAULT 0,
+                    replay_count SMALLINT NOT NULL DEFAULT 0,
+                    available_at DATETIME(6) NOT NULL,
+                    lease_token CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+                    lease_expires_at DATETIME(6) NULL,
+                    leased_by VARCHAR(150) NULL,
+                    claimed_at DATETIME(6) NULL,
+                    attempt_started_at DATETIME(6) NULL,
+                    last_attempt_at DATETIME(6) NULL,
+                    last_failure_class VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NULL,
+                    last_failure_code VARCHAR(64) NULL,
+                    last_http_status SMALLINT NULL,
+                    endpoint_config_version INT NOT NULL,
+                    delivered_at DATETIME(6) NULL,
+                    dead_lettered_at DATETIME(6) NULL,
+                    cancelled_at DATETIME(6) NULL,
+                    created_at DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
+                    updated_at DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
+                    PRIMARY KEY (id),
+                    UNIQUE KEY {$p}uq_outbox_deliveries_message_endpoint (message_id, endpoint_id),
+                    KEY {$p}ix_deliveries_claim (status, available_at),
+                    KEY {$p}ix_deliveries_lease (status, lease_expires_at),
+                    KEY {$p}ix_deliveries_dlq (tenant_id, status, dead_lettered_at),
+                    KEY {$p}ix_deliveries_endpoint (endpoint_id, status),
+                    CONSTRAINT {$p}ck_outbox_deliveries_status CHECK (status IN ('pending', 'in_flight', 'delivered', 'dead_lettered', 'cancelled')),
+                    CONSTRAINT {$p}ck_outbox_deliveries_failure_class CHECK (last_failure_class IN ('transient', 'permanent', 'security', 'configuration')),
+                    CONSTRAINT {$p}ck_outbox_deliveries_lease CHECK (
+                        (status <> 'in_flight' AND lease_token IS NULL)
+                        OR (status = 'in_flight' AND lease_token IS NOT NULL AND lease_expires_at IS NOT NULL)
+                    ),
+                    CONSTRAINT {$p}fk_outbox_deliveries_message FOREIGN KEY (message_id) REFERENCES {$p}outbox_messages (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+                    CONSTRAINT {$p}fk_outbox_deliveries_endpoint FOREIGN KEY (endpoint_id) REFERENCES {$p}webhook_endpoints (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+                ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin
+                SQL,
+        ];
+    }
+};

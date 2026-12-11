@@ -1,0 +1,176 @@
+<?php
+
+declare(strict_types=1);
+
+use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\UnsupportedDatabase;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+
+// Schema: Laravel Reliable Messaging, docs/database/schema-specification.md.
+return new class extends Migration
+{
+    public function getConnection(): ?string
+    {
+        // In separate-database mode the connection is chosen by whoever runs
+        // the migration (--database or the tenancy layer).
+        if (config('reliable-messaging.tenancy.mode') === 'separate') {
+            return null;
+        }
+
+        $connection = config('reliable-messaging.database.connection');
+
+        return is_string($connection) ? $connection : null;
+    }
+
+    public function up(): void
+    {
+        $db = DB::connection($this->getConnection());
+        $prefix = config('reliable-messaging.database.table_prefix');
+        $p = $db->getTablePrefix().(new TableNames(is_string($prefix) ? $prefix : ''))->prefix;
+
+        foreach ($this->statements($db, $p) as $statement) {
+            $db->statement($statement);
+        }
+    }
+
+    public function down(): void
+    {
+        $db = DB::connection($this->getConnection());
+        $prefix = config('reliable-messaging.database.table_prefix');
+        $p = $db->getTablePrefix().(new TableNames(is_string($prefix) ? $prefix : ''))->prefix;
+
+        $db->statement("DROP TABLE IF EXISTS {$p}inbox_messages");
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function statements(Connection $db, string $p): array
+    {
+        return match ($db->getDriverName()) {
+            'pgsql' => $this->postgres($p),
+            'mysql' => $this->mysql($p),
+            default => throw UnsupportedDatabase::driver($db->getDriverName()),
+        };
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function postgres(string $p): array
+    {
+        return [
+            <<<SQL
+                CREATE TABLE {$p}inbox_messages (
+                    id uuid NOT NULL,
+                    tenant_id varchar(64) NOT NULL,
+                    source varchar(100) NOT NULL,
+                    external_id varchar(191) NULL,
+                    idempotency_key varchar(191) NOT NULL,
+                    event_type varchar(150) NULL,
+                    payload text NOT NULL,
+                    payload_hash char(64) NOT NULL,
+                    headers jsonb NOT NULL,
+                    verification_method varchar(40) NOT NULL,
+                    signed_at timestamptz(6) NULL,
+                    status varchar(20) NOT NULL DEFAULT 'pending',
+                    attempt_count smallint NOT NULL DEFAULT 0,
+                    max_attempts smallint NOT NULL,
+                    replay_count smallint NOT NULL DEFAULT 0,
+                    duplicate_count integer NOT NULL DEFAULT 0,
+                    last_duplicate_at timestamptz(6) NULL,
+                    available_at timestamptz(6) NOT NULL DEFAULT now(),
+                    lease_token uuid NULL,
+                    lease_expires_at timestamptz(6) NULL,
+                    leased_by varchar(150) NULL,
+                    claimed_at timestamptz(6) NULL,
+                    attempt_started_at timestamptz(6) NULL,
+                    last_failure_class varchar(20) NULL,
+                    last_failure_code varchar(64) NULL,
+                    correlation_id varchar(100) NOT NULL,
+                    received_at timestamptz(6) NOT NULL DEFAULT now(),
+                    processed_at timestamptz(6) NULL,
+                    dead_lettered_at timestamptz(6) NULL,
+                    updated_at timestamptz(6) NOT NULL DEFAULT now(),
+                    CONSTRAINT {$p}pk_inbox_messages PRIMARY KEY (id),
+                    CONSTRAINT {$p}uq_inbox_messages_idempotency UNIQUE (tenant_id, source, idempotency_key),
+                    CONSTRAINT {$p}ck_inbox_messages_status CHECK (status IN ('pending', 'processing', 'processed', 'dead_lettered', 'skipped')),
+                    CONSTRAINT {$p}ck_inbox_messages_failure_class CHECK (last_failure_class IN ('transient', 'permanent', 'security', 'configuration')),
+                    CONSTRAINT {$p}ck_inbox_messages_lease CHECK (
+                        (status <> 'processing' AND lease_token IS NULL)
+                        OR (status = 'processing' AND lease_token IS NOT NULL AND lease_expires_at IS NOT NULL)
+                    )
+                )
+                SQL,
+            <<<SQL
+                CREATE INDEX {$p}ix_inbox_claim ON {$p}inbox_messages (available_at) WHERE status = 'pending'
+                SQL,
+            <<<SQL
+                CREATE INDEX {$p}ix_inbox_lease ON {$p}inbox_messages (lease_expires_at) WHERE status = 'processing'
+                SQL,
+            <<<SQL
+                CREATE INDEX {$p}ix_inbox_dlq ON {$p}inbox_messages (tenant_id, dead_lettered_at) WHERE status = 'dead_lettered'
+                SQL,
+            <<<SQL
+                CREATE INDEX {$p}ix_inbox_prune ON {$p}inbox_messages (processed_at) WHERE status IN ('processed', 'skipped')
+                SQL,
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function mysql(string $p): array
+    {
+        return [
+            <<<SQL
+                CREATE TABLE {$p}inbox_messages (
+                    id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    source VARCHAR(100) NOT NULL,
+                    external_id VARCHAR(191) NULL,
+                    idempotency_key VARCHAR(191) NOT NULL,
+                    event_type VARCHAR(150) NULL,
+                    payload MEDIUMTEXT NOT NULL,
+                    payload_hash CHAR(64) NOT NULL,
+                    headers JSON NOT NULL,
+                    verification_method VARCHAR(40) NOT NULL,
+                    signed_at DATETIME(6) NULL,
+                    status VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'pending',
+                    attempt_count SMALLINT NOT NULL DEFAULT 0,
+                    max_attempts SMALLINT NOT NULL,
+                    replay_count SMALLINT NOT NULL DEFAULT 0,
+                    duplicate_count INT NOT NULL DEFAULT 0,
+                    last_duplicate_at DATETIME(6) NULL,
+                    available_at DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
+                    lease_token CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+                    lease_expires_at DATETIME(6) NULL,
+                    leased_by VARCHAR(150) NULL,
+                    claimed_at DATETIME(6) NULL,
+                    attempt_started_at DATETIME(6) NULL,
+                    last_failure_class VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NULL,
+                    last_failure_code VARCHAR(64) NULL,
+                    correlation_id VARCHAR(100) NOT NULL,
+                    received_at DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
+                    processed_at DATETIME(6) NULL,
+                    dead_lettered_at DATETIME(6) NULL,
+                    updated_at DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
+                    PRIMARY KEY (id),
+                    UNIQUE KEY {$p}uq_inbox_messages_idempotency (tenant_id, source, idempotency_key),
+                    KEY {$p}ix_inbox_claim (status, available_at),
+                    KEY {$p}ix_inbox_lease (status, lease_expires_at),
+                    KEY {$p}ix_inbox_dlq (tenant_id, status, dead_lettered_at),
+                    KEY {$p}ix_inbox_prune (status, processed_at),
+                    CONSTRAINT {$p}ck_inbox_messages_status CHECK (status IN ('pending', 'processing', 'processed', 'dead_lettered', 'skipped')),
+                    CONSTRAINT {$p}ck_inbox_messages_failure_class CHECK (last_failure_class IN ('transient', 'permanent', 'security', 'configuration')),
+                    CONSTRAINT {$p}ck_inbox_messages_lease CHECK (
+                        (status <> 'processing' AND lease_token IS NULL)
+                        OR (status = 'processing' AND lease_token IS NOT NULL AND lease_expires_at IS NOT NULL)
+                    )
+                ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin
+                SQL,
+        ];
+    }
+};

@@ -1,0 +1,52 @@
+<?php
+
+declare(strict_types=1);
+
+use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\UnsupportedDatabase;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+
+// Schema: Laravel Reliable Messaging, docs/database/schema-specification.md.
+return new class extends Migration
+{
+    public function getConnection(): ?string
+    {
+        // In separate-database mode the connection is chosen by whoever runs
+        // the migration (--database or the tenancy layer).
+        if (config('reliable-messaging.tenancy.mode') === 'separate') {
+            return null;
+        }
+
+        $connection = config('reliable-messaging.database.connection');
+
+        return is_string($connection) ? $connection : null;
+    }
+
+    public function up(): void
+    {
+        $db = DB::connection($this->getConnection());
+        $prefix = config('reliable-messaging.database.table_prefix');
+        $p = $db->getTablePrefix().(new TableNames(is_string($prefix) ? $prefix : ''))->prefix;
+
+        $db->statement(match ($db->getDriverName()) {
+            'pgsql' => "CREATE INDEX {$p}ix_deliveries_tenant_claim ON {$p}outbox_deliveries (tenant_id, available_at) WHERE status = 'pending'",
+            'mysql' => "CREATE INDEX {$p}ix_deliveries_tenant_claim ON {$p}outbox_deliveries (tenant_id, status, available_at)",
+            default => throw UnsupportedDatabase::driver($db->getDriverName()),
+        });
+    }
+
+    public function down(): void
+    {
+        $db = DB::connection($this->getConnection());
+        $prefix = config('reliable-messaging.database.table_prefix');
+        $p = $db->getTablePrefix().(new TableNames(is_string($prefix) ? $prefix : ''))->prefix;
+
+        $db->statement(match ($db->getDriverName()) {
+            'pgsql' => "DROP INDEX IF EXISTS {$p}ix_deliveries_tenant_claim",
+            'mysql' => "DROP INDEX {$p}ix_deliveries_tenant_claim ON {$p}outbox_deliveries",
+            default => throw UnsupportedDatabase::driver($db->getDriverName()),
+        });
+    }
+};

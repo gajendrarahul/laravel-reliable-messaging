@@ -1,0 +1,130 @@
+<?php
+
+declare(strict_types=1);
+
+use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\UnsupportedDatabase;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+
+// Schema: Laravel Reliable Messaging, docs/database/schema-specification.md.
+return new class extends Migration
+{
+    public function getConnection(): ?string
+    {
+        // In separate-database mode the connection is chosen by whoever runs
+        // the migration (--database or the tenancy layer).
+        if (config('reliable-messaging.tenancy.mode') === 'separate') {
+            return null;
+        }
+
+        $connection = config('reliable-messaging.database.connection');
+
+        return is_string($connection) ? $connection : null;
+    }
+
+    public function up(): void
+    {
+        $db = DB::connection($this->getConnection());
+        $prefix = config('reliable-messaging.database.table_prefix');
+        $p = $db->getTablePrefix().(new TableNames(is_string($prefix) ? $prefix : ''))->prefix;
+
+        foreach ($this->statements($db, $p) as $statement) {
+            $db->statement($statement);
+        }
+    }
+
+    public function down(): void
+    {
+        $db = DB::connection($this->getConnection());
+        $prefix = config('reliable-messaging.database.table_prefix');
+        $p = $db->getTablePrefix().(new TableNames(is_string($prefix) ? $prefix : ''))->prefix;
+
+        $db->statement("DROP TABLE IF EXISTS {$p}outbox_attempts");
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function statements(Connection $db, string $p): array
+    {
+        return match ($db->getDriverName()) {
+            'pgsql' => $this->postgres($p),
+            'mysql' => $this->mysql($p),
+            default => throw UnsupportedDatabase::driver($db->getDriverName()),
+        };
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function postgres(string $p): array
+    {
+        return [
+            <<<SQL
+                CREATE TABLE {$p}outbox_attempts (
+                    id uuid NOT NULL,
+                    tenant_id varchar(64) NOT NULL,
+                    delivery_id uuid NOT NULL,
+                    attempt_number smallint NOT NULL,
+                    outcome varchar(24) NOT NULL,
+                    failure_class varchar(20) NULL,
+                    failure_code varchar(64) NULL,
+                    http_status smallint NULL,
+                    duration_ms integer NULL,
+                    retry_after_seconds integer NULL,
+                    next_available_at timestamptz(6) NULL,
+                    response_excerpt text NULL,
+                    error_message varchar(1000) NULL,
+                    worker_id varchar(150) NOT NULL,
+                    endpoint_config_version integer NOT NULL,
+                    secret_version integer NULL,
+                    started_at timestamptz(6) NULL,
+                    attempted_at timestamptz(6) NOT NULL DEFAULT now(),
+                    CONSTRAINT {$p}pk_outbox_attempts PRIMARY KEY (id),
+                    CONSTRAINT {$p}uq_outbox_attempts_delivery_number UNIQUE (delivery_id, attempt_number),
+                    CONSTRAINT {$p}ck_outbox_attempts_outcome CHECK (outcome IN ('delivered', 'transient_failure', 'permanent_failure', 'security_failure', 'configuration_failure', 'abandoned')),
+                    CONSTRAINT {$p}ck_outbox_attempts_failure_class CHECK (failure_class IN ('transient', 'permanent', 'security', 'configuration')),
+                    CONSTRAINT {$p}fk_outbox_attempts_delivery FOREIGN KEY (delivery_id) REFERENCES {$p}outbox_deliveries (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+                )
+                SQL,
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function mysql(string $p): array
+    {
+        return [
+            <<<SQL
+                CREATE TABLE {$p}outbox_attempts (
+                    id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    tenant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    delivery_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    attempt_number SMALLINT NOT NULL,
+                    outcome VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+                    failure_class VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NULL,
+                    failure_code VARCHAR(64) NULL,
+                    http_status SMALLINT NULL,
+                    duration_ms INT NULL,
+                    retry_after_seconds INT NULL,
+                    next_available_at DATETIME(6) NULL,
+                    response_excerpt TEXT NULL,
+                    error_message VARCHAR(1000) NULL,
+                    worker_id VARCHAR(150) NOT NULL,
+                    endpoint_config_version INT NOT NULL,
+                    secret_version INT NULL,
+                    started_at DATETIME(6) NULL,
+                    attempted_at DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
+                    PRIMARY KEY (id),
+                    UNIQUE KEY {$p}uq_outbox_attempts_delivery_number (delivery_id, attempt_number),
+                    CONSTRAINT {$p}ck_outbox_attempts_outcome CHECK (outcome IN ('delivered', 'transient_failure', 'permanent_failure', 'security_failure', 'configuration_failure', 'abandoned')),
+                    CONSTRAINT {$p}ck_outbox_attempts_failure_class CHECK (failure_class IN ('transient', 'permanent', 'security', 'configuration')),
+                    CONSTRAINT {$p}fk_outbox_attempts_delivery FOREIGN KEY (delivery_id) REFERENCES {$p}outbox_deliveries (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+                ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin
+                SQL,
+        ];
+    }
+};
