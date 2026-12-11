@@ -18,7 +18,11 @@ Last updated: 2026-12-11.
 
 Spec: [phase-07-security.md](phase-07-security.md). **No Phase 7 code has been written yet.**
 
-If `git status` shows `main` ahead of `origin/main`, Phase 6 has not been pushed. CI on GitHub had not been checked for the Phase 5 commits when they were pushed, and the Toxiproxy step had never run there, so check it after the next push.
+If `git status` shows `main` ahead of `origin/main`, Phase 6 has not been pushed. Check CI on GitHub after the next push.
+
+CI failed on PHP 8.3 after Phase 5: the test certificate helper set no key size, which PHP 8.3 requires. Fixed. Before finishing a phase, run the whole suite on PHP 8.3 too; a syntax check and the unit tests did not catch this.
+
+Known issue, not fixed: with a new libcurl (seen with 8.23, not with 8.5 or 8.18), a connect timeout during the TLS handshake is recorded as `request_timeout` instead of `connect_timeout`, because `HttpTransportDriver` relies on `pretransfer_time` staying 0. Both are transient, so retries are unaffected. `TimeoutTest` fails there.
 
 **Not releasable until P7b:** `BasicDestinationGuard` is interim, and rotation does not yet sign with both secrets.
 
