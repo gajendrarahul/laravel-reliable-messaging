@@ -8,8 +8,8 @@ use Gajendrarahul\ReliableMessaging\Application\Dispatch\OutboxWorker;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\StopSignal;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\WorkerOptions;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryReport;
-use Gajendrarahul\ReliableMessaging\Contracts\TransportDriver;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidConfiguration;
+use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\TransportMisconfigured;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\UnsupportedDatabase;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
 use Gajendrarahul\ReliableMessaging\Laravel\Settings;
@@ -48,15 +48,8 @@ final class OutboxWorkCommand extends Command
         try {
             $settings = $this->laravel->make(Settings::class);
             $options = $this->workerOptions($settings);
-
-            if (! $this->laravel->bound(TransportDriver::class)) {
-                $this->components->error('No transport is available, so nothing can be sent. HTTP delivery is not part of this version yet.');
-
-                return self::INVALID;
-            }
-
             $worker = $this->laravel->make(OutboxWorker::class);
-        } catch (InvalidConfiguration|\InvalidArgumentException $e) {
+        } catch (InvalidConfiguration|TransportMisconfigured|\InvalidArgumentException $e) {
             $this->components->error($e->getMessage());
 
             return self::INVALID;

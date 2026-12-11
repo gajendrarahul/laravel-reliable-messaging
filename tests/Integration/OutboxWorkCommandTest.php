@@ -28,19 +28,23 @@ final class OutboxWorkCommandTest extends DispatchTestCase
         self::assertStringContainsString('after 1 deliveries: 1 delivered', $output);
     }
 
-    /** Until HTTP delivery exists, starting a worker must not look like it works. */
     #[DataProvider('engines')]
-    public function test_without_a_transport_it_refuses_to_start_and_claims_nothing(string $server): void
+    public function test_a_broken_http_setting_stops_it_before_anything_is_claimed(string $server): void
     {
+        config()->set('reliable-messaging.http.ca_bundle', '/does/not/exist.pem');
         $db = $this->recordingDatabase($server);
         [$id] = $this->pending($db);
-        self::assertFalse($this->application()->bound(TransportDriver::class));
 
         [$exit, $output] = $this->command(self::OPTIONS);
 
-        self::assertSame(2, $exit);
-        self::assertStringContainsString('No transport is available', $output);
+        self::assertSame(2, $exit, $output);
+        self::assertStringContainsString('http.ca_bundle', $output);
         self::assertSame('pending', $this->delivery($db, $id)['status']);
+    }
+
+    public function test_deliveries_go_over_http_unless_another_transport_is_bound(): void
+    {
+        self::assertSame('http', $this->application()->make(TransportDriver::class)->name());
     }
 
     /**

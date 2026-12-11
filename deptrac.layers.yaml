@@ -53,6 +53,11 @@ deptrac:
       collectors:
         - type: classLike
           value: ^Psr\\Log\\
+    # PSR-7, which Guzzle speaks.
+    - name: PsrHttp
+      collectors:
+        - type: classLike
+          value: ^Psr\\Http\\
 
   ruleset:
     Domain: ~
@@ -70,6 +75,7 @@ deptrac:
       - IlluminateEncryption
       - IlluminateRedis
       - Guzzle
+      - PsrHttp
       - RamseyUuid
     Integration:
       - Domain
@@ -81,4 +87,5 @@ deptrac:
       - IlluminateRedis
       - Illuminate
       - Guzzle
+      - PsrHttp
       - PsrLog

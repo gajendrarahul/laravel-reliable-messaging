@@ -16,6 +16,8 @@ final class Send implements Stage
     public function __construct(
         private readonly TransportDriver $transport,
         private readonly EffectiveTimeouts $timeouts,
+        private readonly int $maxResponseBytes,
+        private readonly int $excerptBytes,
     ) {}
 
     public function handle(DeliveryState $state): ?DeliveryReport
@@ -25,14 +27,20 @@ final class Send implements Stage
         }
 
         $endpoint = $state->endpoint();
+        $destination = $state->destination();
         [$connectTimeout, $timeout] = $this->timeouts->for($endpoint);
 
         $state->result = $this->transport->send(new TransportRequest(
             url: $endpoint->url,
+            pinnedAddresses: $destination->addresses,
+            port: $destination->port,
             headers: $state->headers,
             body: $state->body(),
             connectTimeoutSeconds: $connectTimeout,
             timeoutSeconds: $timeout,
+            maxResponseBytes: $this->maxResponseBytes,
+            excerptBytes: $this->excerptBytes,
+            allowInsecureHttp: $destination->allowInsecureHttp,
         ));
 
         return null;

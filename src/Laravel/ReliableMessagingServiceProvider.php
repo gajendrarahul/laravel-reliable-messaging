@@ -80,6 +80,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbDeliv
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbEndpointRepository;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbMessageRepository;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Http\HttpTransportDriver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Id\RamseyIdGenerator;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Redis\RedisWakeupNotifier;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\BasicDestinationGuard;
@@ -312,14 +313,16 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
         });
     }
 
-    /**
-     * What workers need. No transport is bound here: until one exists,
-     * outbox:work refuses to start rather than pretend to deliver.
-     */
+    /** What workers need. */
     private function registerDispatch(): void
     {
         $this->app->bind(AttemptRepository::class, DbAttemptRepository::class);
         $this->app->bind(CircuitBreaker::class, NoopCircuitBreaker::class);
+        $this->app->singleton(TransportDriver::class, static function (Application $app): TransportDriver {
+            $settings = $app->make(Settings::class);
+
+            return new HttpTransportDriver($settings->httpProxy, $settings->httpCaBundle);
+        });
         $this->app->bind(TenantActivation::class, static fn (Application $app): TenantActivation => $app->make(TenantScope::class));
         $this->app->bind(RetryPolicy::class, static fn (Application $app): RetryPolicy => new FixedDelayRetryPolicy(
             $app->make(Settings::class)->retryInitialDelaySeconds,
@@ -377,6 +380,8 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                         $settings->leaseSafetyMargin,
                         $logger,
                     ),
+                    $settings->httpMaxResponseBytes,
+                    $settings->httpExcerptBytes,
                 ),
                 new Classify(
                     new ResponseClassifier,
