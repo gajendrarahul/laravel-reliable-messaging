@@ -8,6 +8,7 @@ use Gajendrarahul\ReliableMessaging\Application\Recording\DbOutboxRecorder;
 use Gajendrarahul\ReliableMessaging\Application\Recording\EmptyDeliveryPlanner;
 use Gajendrarahul\ReliableMessaging\Application\Recording\RecordingConnection;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryPlanner;
+use Gajendrarahul\ReliableMessaging\Contracts\EndpointRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\EventPublisher;
 use Gajendrarahul\ReliableMessaging\Contracts\HostTransaction;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageRepository;
@@ -33,6 +34,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\CurrentDatabaseName;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbHostTransaction;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbTransactionRunner;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Dialect\SqlDialectFactory;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbEndpointRepository;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbMessageRepository;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Id\RamseyIdGenerator;
@@ -171,6 +173,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             $app->make(Settings::class)->includeTenantIdInEnvelope,
         ));
         $this->app->bind(MessageRepository::class, DbMessageRepository::class);
+        $this->app->bind(EndpointRepository::class, DbEndpointRepository::class);
         $this->app->bind(HostTransaction::class, static fn (Application $app): HostTransaction => new DbHostTransaction(
             $app->make(DatabaseManager::class),
             static fn (): DatabaseTransactionsManager => $app->make('db.transactions'),

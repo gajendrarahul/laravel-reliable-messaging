@@ -10,7 +10,11 @@ namespace Gajendrarahul\ReliableMessaging\Infrastructure\Database\Dialect;
  */
 interface SqlDialect
 {
-    /** The database's current UTC time with microseconds. */
+    /**
+     * The database's current UTC time with microseconds.
+     *
+     * @return literal-string
+     */
     public function dbNow(): string;
 
     /** $expression plus a number of seconds given by ONE "?" binding. */

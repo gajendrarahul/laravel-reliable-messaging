@@ -19,6 +19,8 @@ use Illuminate\Database\ConnectionResolverInterface;
 
 final class DbMessageRepository implements MessageRepository
 {
+    use ReadsRows;
+
     public function __construct(
         private readonly ConnectionResolverInterface $connections,
         private readonly TableNames $tables,
@@ -78,28 +80,27 @@ final class DbMessageRepository implements MessageRepository
         }
 
         $row = (array) $row;
-        $completedAt = $this->nullableText($row, 'completed_at');
 
         return new MessageRecord(
             id: new MessageId($this->text($row, 'id')),
             tenantId: $this->text($row, 'tenant_id'),
             producer: $this->text($row, 'producer'),
             eventType: $this->text($row, 'event_type'),
-            schemaVersion: (int) $this->text($row, 'schema_version'),
+            schemaVersion: $this->integer($row, 'schema_version'),
             aggregateType: $this->text($row, 'aggregate_type'),
             aggregateId: $this->text($row, 'aggregate_id'),
             idempotencyKey: $this->nullableText($row, 'idempotency_key'),
             payload: $this->text($row, 'payload'),
             payloadHash: $this->text($row, 'payload_hash'),
-            payloadBytes: (int) $this->text($row, 'payload_bytes'),
+            payloadBytes: $this->integer($row, 'payload_bytes'),
             correlationId: $this->text($row, 'correlation_id'),
             causationId: $this->nullableText($row, 'causation_id'),
             metadata: $this->nullableText($row, 'metadata'),
             status: MessageStatus::from($this->text($row, 'status')),
-            deliveryCount: (int) $this->text($row, 'delivery_count'),
-            occurredAt: $this->time($this->text($row, 'occurred_at')),
-            recordedAt: $this->time($this->text($row, 'recorded_at')),
-            completedAt: $completedAt === null ? null : $this->time($completedAt),
+            deliveryCount: $this->integer($row, 'delivery_count'),
+            occurredAt: $this->time($row, 'occurred_at'),
+            recordedAt: $this->time($row, 'recorded_at'),
+            completedAt: $this->nullableTime($row, 'completed_at'),
         );
     }
 
@@ -151,7 +152,7 @@ final class DbMessageRepository implements MessageRepository
             new MessageId($this->text($row, 'id')),
             $this->text($row, 'payload_hash'),
             MessageStatus::from($this->text($row, 'status')),
-            (int) $this->text($row, 'delivery_count'),
+            $this->integer($row, 'delivery_count'),
             true,
         );
     }
@@ -165,32 +166,5 @@ final class DbMessageRepository implements MessageRepository
         }
 
         return $connection;
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $row
-     */
-    private function text(array $row, string $column): string
-    {
-        return $this->nullableText($row, $column)
-            ?? throw new \UnexpectedValueException("Column {$column} is unexpectedly NULL.");
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $row
-     */
-    private function nullableText(array $row, string $column): ?string
-    {
-        $value = $row[$column] ?? null;
-
-        return is_scalar($value) ? (string) $value : null;
-    }
-
-    private function time(string $value): \DateTimeImmutable
-    {
-        // PostgreSQL returns an offset; MySQL returns bare UTC.
-        $utc = new \DateTimeZone('UTC');
-
-        return (new \DateTimeImmutable($value, $utc))->setTimezone($utc);
     }
 }
