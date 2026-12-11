@@ -8,7 +8,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\RetryPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Retry\RetryContext;
 use Gajendrarahul\ReliableMessaging\Domain\Retry\RetryDecision;
 
-/** The interim policy until exponential backoff: always the same wait. */
+/** Always the same wait. LRM uses ExponentialJitterRetryPolicy; this one is for tests. */
 final class FixedDelayRetryPolicy implements RetryPolicy
 {
     public function __construct(

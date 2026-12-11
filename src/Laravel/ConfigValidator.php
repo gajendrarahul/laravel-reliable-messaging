@@ -23,6 +23,9 @@ final class ConfigValidator
     /** What MySQL's MEDIUMTEXT payload column can hold. */
     private const MAX_PAYLOAD_BYTES = 16777215;
 
+    /** One year: longer than any retry should wait. */
+    private const MAX_DELAY_SECONDS = 31_536_000;
+
     /** The excerpt is kept for every attempt, so it stays small. */
     private const MAX_EXCERPT_BYTES = 16384;
 
@@ -100,6 +103,12 @@ final class ConfigValidator
             throw InvalidConfiguration::forKey('retry.max_attempts', 'must be at most 50.');
         }
 
+        $initialDelay = $this->delay($config, 'retry.initial_delay_seconds', 1);
+        $maxDelay = $this->delay($config, 'retry.max_delay_seconds', 1);
+        if ($maxDelay < $initialDelay) {
+            throw InvalidConfiguration::forKey('retry.max_delay_seconds', 'must not be smaller than retry.initial_delay_seconds.');
+        }
+
         $batchSize = $this->integer($config, 'delivery.batch_size', 1);
         if ($batchSize > ClaimRequest::MAX_BATCH) {
             throw InvalidConfiguration::forKey('delivery.batch_size', 'must be at most '.ClaimRequest::MAX_BATCH.'.');
@@ -144,7 +153,11 @@ final class ConfigValidator
             endpointDisabledDeferSeconds: $this->integer($config, 'delivery.endpoint_disabled_defer_seconds', 1),
             idleDisconnectSeconds: $this->integer($config, 'delivery.idle_disconnect_seconds', 1),
             maxConsecutiveInternalErrors: $this->integer($config, 'delivery.max_consecutive_internal_errors', 1),
-            retryInitialDelaySeconds: $this->integer($config, 'retry.initial_delay_seconds', 1),
+            retryInitialDelaySeconds: $initialDelay,
+            retryMultiplier: $this->multiplier($config, 'retry.multiplier'),
+            retryMaxDelaySeconds: $maxDelay,
+            retryHonorRetryAfter: $this->boolean($config, 'retry.honor_retry_after'),
+            retryAfterMaxSeconds: $this->delay($config, 'retry.retry_after_max_seconds', 0),
             redisEnabled: $this->boolean($config, 'redis.enabled'),
             redisConnection: $this->text($config, 'redis.connection'),
             redisKeyPrefix: $this->text($config, 'redis.key_prefix'),
@@ -154,6 +167,34 @@ final class ConfigValidator
             httpProxy: $this->optionalText($config, 'http.proxy'),
             httpCaBundle: $this->caBundle($config, 'http.ca_bundle'),
         );
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $config
+     */
+    private function delay(array $config, string $key, int $minimum): int
+    {
+        $seconds = $this->integer($config, $key, $minimum);
+
+        if ($seconds > self::MAX_DELAY_SECONDS) {
+            throw InvalidConfiguration::forKey($key, 'must be at most '.self::MAX_DELAY_SECONDS.'.');
+        }
+
+        return $seconds;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $config
+     */
+    private function multiplier(array $config, string $key): float
+    {
+        $value = $this->value($config, $key);
+
+        if (! (is_int($value) || is_float($value)) || ! ($value >= 1 && $value <= 100)) {
+            throw InvalidConfiguration::forKey($key, 'must be a number from 1 to 100.');
+        }
+
+        return (float) $value;
     }
 
     /**

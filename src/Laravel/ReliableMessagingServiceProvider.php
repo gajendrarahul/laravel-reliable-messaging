@@ -25,7 +25,7 @@ use Gajendrarahul\ReliableMessaging\Application\Recording\DbDeliveryPlanner;
 use Gajendrarahul\ReliableMessaging\Application\Recording\DbOutboxRecorder;
 use Gajendrarahul\ReliableMessaging\Application\Recording\RecordingConnection;
 use Gajendrarahul\ReliableMessaging\Application\Retry\BoundedRetryPolicy;
-use Gajendrarahul\ReliableMessaging\Application\Retry\FixedDelayRetryPolicy;
+use Gajendrarahul\ReliableMessaging\Application\Retry\ExponentialJitterRetryPolicy;
 use Gajendrarahul\ReliableMessaging\Contracts\AttemptRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\AuditLog;
 use Gajendrarahul\ReliableMessaging\Contracts\CircuitBreaker;
@@ -40,6 +40,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\HostTransaction;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageSerializer;
 use Gajendrarahul\ReliableMessaging\Contracts\OutboxRecorder;
+use Gajendrarahul\ReliableMessaging\Contracts\RandomSource;
 use Gajendrarahul\ReliableMessaging\Contracts\RetryPolicy;
 use Gajendrarahul\ReliableMessaging\Contracts\SecretCipher;
 use Gajendrarahul\ReliableMessaging\Contracts\SecretGenerator;
@@ -82,6 +83,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbMessa
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Http\HttpTransportDriver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Id\RamseyIdGenerator;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Random\SecureRandomSource;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Redis\RedisWakeupNotifier;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\BasicDestinationGuard;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\HmacSha256Signer;
@@ -324,9 +326,19 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             return new HttpTransportDriver($settings->httpProxy, $settings->httpCaBundle);
         });
         $this->app->bind(TenantActivation::class, static fn (Application $app): TenantActivation => $app->make(TenantScope::class));
-        $this->app->bind(RetryPolicy::class, static fn (Application $app): RetryPolicy => new FixedDelayRetryPolicy(
-            $app->make(Settings::class)->retryInitialDelaySeconds,
-        ));
+        $this->app->bind(RandomSource::class, SecureRandomSource::class);
+        $this->app->bind(RetryPolicy::class, static function (Application $app): RetryPolicy {
+            $settings = $app->make(Settings::class);
+
+            return new ExponentialJitterRetryPolicy(
+                $app->make(RandomSource::class),
+                $settings->retryInitialDelaySeconds,
+                $settings->retryMultiplier,
+                $settings->retryMaxDelaySeconds,
+                $settings->retryHonorRetryAfter,
+                $settings->retryAfterMaxSeconds,
+            );
+        });
 
         // Scoped: they remember which servers and sessions have been checked.
         $this->app->scoped(DbClaimStrategyFactory::class, static fn (Application $app): DbClaimStrategyFactory => new DbClaimStrategyFactory(

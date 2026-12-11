@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Gajendrarahul\ReliableMessaging\Tests\Integration;
 
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryResult;
+use Gajendrarahul\ReliableMessaging\Contracts\RandomSource;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\CompletionCommand;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportResult;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportResultKind;
 use Gajendrarahul\ReliableMessaging\Events\Outbox\StaleLeaseResultDiscarded;
 use Gajendrarahul\ReliableMessaging\Tests\Support\DispatchTestCase;
+use Gajendrarahul\ReliableMessaging\Tests\Support\FixedRandomSource;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class CompleteTest extends DispatchTestCase
@@ -48,6 +50,8 @@ final class CompleteTest extends DispatchTestCase
     public function test_a_failure_with_attempts_left_is_scheduled_again(string $server): void
     {
         $db = $this->dispatchDatabase($server);
+        // The longest wait the first backoff step allows.
+        $this->application()->instance(RandomSource::class, new FixedRandomSource);
         [$id] = $this->pending($db);
         $this->transport->willReturn(TransportResult::response(503));
 

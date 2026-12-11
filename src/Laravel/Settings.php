@@ -57,5 +57,9 @@ final readonly class Settings
         public string $httpUserAgent,
         public ?string $httpProxy,
         public ?string $httpCaBundle,
+        public float $retryMultiplier,
+        public int $retryMaxDelaySeconds,
+        public bool $retryHonorRetryAfter,
+        public int $retryAfterMaxSeconds,
     ) {}
 }
