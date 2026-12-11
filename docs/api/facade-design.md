@@ -23,7 +23,7 @@
 
 ### DeadLetterManager
 
-`outbound(TenantContext, DeadLetterFilter, int $limit = 100, ?string $cursor = null): Page<DeadLetterView>` · `outboundAttempts(TenantContext, DeliveryId): list<AttemptView>` · `replayOutbound(TenantContext, list<DeliveryId>|DeadLetterFilter, string $actor, string $reason, ?int $attemptBudget = null, int $spreadSeconds = 0, int $limit = 1000): ReplayResult` · `payload(TenantContext, MessageId): string` (explicit payload access, kept out of the views) · `discardOutbound(...)` and the inbound equivalents `inbound`, `inboundAttempts`, `replayInbound`, `discardInbound`.
+`outbound(TenantContext, DeadLetterFilter, int $limit = 100, ?string $cursor = null): Page<DeadLetterView>` · `outboundAttempts(TenantContext, DeliveryId): list<AttemptView>` · `replayOutbound(TenantContext, list<DeliveryId>|DeadLetterFilter, string $actor, string $reason, ?int $attemptBudget = null, int $spreadSeconds = 0, int $limit = 1000): ReplayResult` · `payload(TenantContext, MessageId): string` (explicit payload access, kept out of the views) · `discardOutbound(TenantContext, list<DeliveryId>|DeadLetterFilter, string $actor, string $reason, int $limit = 1000): DiscardResult` · `select(TenantContext, list<DeliveryId>|DeadLetterFilter, int $limit = 1000): list<DeliveryId>` (what a replay or discard would act on; changes nothing) and, from P8, the inbound equivalents `inbound`, `inboundAttempts`, `replayInbound`, `discardInbound`.
 
 ## Why a facade plus a manager, rather than many facades
 

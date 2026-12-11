@@ -55,11 +55,18 @@ interface MessageRepository extends TenantAwareRepository
     /** Idempotent insert. Returns the stored identity, which differs from $draft->id when duplicate. */
     public function insert(TenantContext $t, MessageDraft $draft, int $deliveryCount): StoredMessageRef;
     public function find(TenantContext $t, MessageId $id): ?MessageRecord;
-    /** Locks the row (FOR UPDATE) and recomputes status from deliveries; must run inside a TransactionRunner transaction. */
-    public function settle(TenantContext $t, MessageId $id): MessageStatus;
+    /** Locks the row (FOR UPDATE) and recomputes status from deliveries; must run inside a TransactionRunner transaction.
+     *  Settlement says the status, whether it changed, how many deliveries are dead, and the correlation id. */
+    public function settle(TenantContext $t, MessageId $id): Settlement;
     /** @return list<UnsettledMessage> Pending messages with no non-terminal deliveries (settle sweep). Locks them, skipping locked ones. */
     public function findUnsettled(TenantContext $t, int $limit, int $minAgeSeconds, ?array $tenants = null, array $excludeTenants = []): array;
-    public function pruneCompleted(TenantContext $t, \DateTimeImmutable $before, int $chunk): int;
+    /** Deletes up to $chunk finished messages, their deliveries and attempts, children first. Inside a transaction.
+     *  $t chooses the connection; $tenants the rows (null = all). */
+    public function pruneCompleted(TenantContext $t, \DateTimeImmutable $before, int $chunk, ?array $tenants = null): PruneCounts;
+    /** The same for dead-lettered messages; one with a pending or in-flight delivery is left alone. */
+    public function pruneDeadLettered(TenantContext $t, \DateTimeImmutable $before, int $chunk, ?array $tenants = null): PruneCounts;
+    /** For a dry run. */
+    public function countPrunable(TenantContext $t, \DateTimeImmutable $completedBefore, ?\DateTimeImmutable $deadBefore = null, ?array $tenants = null): int;
 }
 ```
 
@@ -80,10 +87,16 @@ interface DeliveryRepository extends TenantAwareRepository
     public function cancelLeased(TenantContext $t, DeliveryId $id, LeaseToken $lease, string $failureCode): bool;
     /** Cancels pending deliveries only. @return list<CancelledDelivery> */
     public function cancelPendingForEndpoint(TenantContext $t, EndpointId $endpoint): array;
-    /** @return list<DeliveryRecord> */
-    public function findDeadLetters(TenantContext $t, DeadLetterFilter $f, int $limit): array;
+    /** Oldest first, keyset pagination on (dead_lettered_at, id). @return list<DeadLetterView> */
+    public function findDeadLetters(TenantContext $t, DeadLetterFilter $f, int $limit, ?DeadLetterCursor $after = null): array;
+    /** Locks those still dead-lettered, in id order (T10). @return list<DeadDelivery> */
+    public function lockDeadLetters(TenantContext $t, array $ids): array;
+    /** dead_lettered → pending with max_attempts = attempt_count + budget. Never resets attempt_count. */
     public function replay(TenantContext $t, DeliveryId $id, int $attemptBudget, int $delaySeconds): bool;
+    /** dead_lettered → cancelled. */
     public function discard(TenantContext $t, DeliveryId $id): bool;
+    /** For --all-tenants in shared mode. @return list<string> */
+    public function tenantsWithDeadLetters(TenantContext $scope): array;
 }
 ```
 Every conditional method returns `bool` or `?int`. "Not matched" is a normal outcome, not an exception. Database failures throw `QueryException`.
@@ -252,7 +265,7 @@ interface InboxProcessor
 | `EndpointRepository` | Store endpoints, read their subscriptions and encrypted signing secret | `DbEndpointRepository` |
 | `AuditLog` | Append operator actions in the caller's transaction | `DbAuditLog` |
 | `SecretGenerator` | Create new signing secrets | `Infrastructure\Security\SecretGenerator` |
-| `AttemptRepository` | Append attempt history | `DbAttemptRepository` |
+| `AttemptRepository` | Add to and read the attempt history | `DbAttemptRepository` |
 | `WorkerDatabase` | Check, configure, reconnect and close a worker's database session | `DbWorkerDatabase` |
 | `Tenancy\TenantActivation` | Run work with a tenant active | `TenantScope` |
 | `WakeupNotifier` | Best-effort worker wake-up: `notify()` after a commit, `wait()` while idle | `NullWakeupNotifier`, `RedisWakeupNotifier` |

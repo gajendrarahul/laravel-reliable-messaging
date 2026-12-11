@@ -2,9 +2,9 @@
 
 `gajendrarahul/laravel-reliable-messaging`: a transactional outbox and inbox for Laravel. It delivers webhooks over HTTP at least once, with leases, retries, dead letters, circuit breakers and multi-tenancy, on PostgreSQL and MySQL.
 
-> **Status: Phase 5 (HTTP delivery).** `Messaging::record()` stores a message, and one delivery per subscribed endpoint, in the same transaction as your business data. Workers send those deliveries as signed webhooks over HTTPS and record every attempt.
+> **Status: Phase 6 (retries and dead letters).** `Messaging::record()` stores a message, and one delivery per subscribed endpoint, in the same transaction as your business data. Workers send those deliveries as signed webhooks over HTTPS, retry failures with backoff, and record every attempt. Deliveries that are given up on can be inspected, replayed or discarded.
 >
-> **Do not use it in an application yet.** The protection against requests to internal addresses (SSRF) is an interim version, and retry backoff, dead-letter tooling and the circuit breaker are still to come.
+> **Do not use it in an application yet.** The protection against requests to internal addresses (SSRF) is an interim version, and the circuit breaker is still to come.
 
 ## Requirements (targets for v1)
 

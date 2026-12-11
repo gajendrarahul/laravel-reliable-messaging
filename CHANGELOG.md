@@ -27,6 +27,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Phase 5: deliveries are sent over HTTPS as webhooks signed with the endpoint's current secret (Standard Webhooks `v1`). Redirects are never followed, certificates are always checked, the connection goes only to the addresses that were checked, and responses are capped. Every failure is classified as transient, permanent, security or configuration. The `DeliverySucceeded` and `DeliveryAttemptFailed` events fire after commit.
 - **Not releasable yet:** the check that stops requests to internal addresses is an interim version, and `security.allowed_cidrs` and `security.extra_blocked_cidrs` are not applied. Signing with the previous secret during a rotation is not done yet either.
 - A `toxiproxy` service in `docker-compose.test.yml`.
+- Phase 6: retries back off exponentially with full jitter and honor `Retry-After`. `retry.status_overrides` can reclassify HTTP statuses.
+- `Messaging::deadLetters()` lists dead letters with their attempt history, and replays or discards them with an audit trail. Commands `outbox:retry-dead-letters`, `outbox:discard-dead-letters` and `outbox:prune`.
+- Events `DeliveryRetryScheduled`, `DeliveryDeadLettered`, `DeliveryReplayed`, `MessageCompleted` and `MessageDeadLettered`.
 
 ### Removed
 

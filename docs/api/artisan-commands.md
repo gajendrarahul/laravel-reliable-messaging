@@ -74,8 +74,9 @@ Options: `--tenant=` / `--all-tenants`, `--endpoint=` (id or name; tenant requir
 **Arguments:** `ids*` (optional delivery ids).
 **Options:** `--endpoint=`, `--event-type=`, `--failure-class=`, `--failure-code=`, `--since=`, `--until=` (dead_lettered_at), `--limit=` (default 100, max 10000), `--attempt-budget=` (default `retry.max_attempts`), `--spread=` (seconds over which available_at is staggered, default 0), `--reason=` (required), `--actor=`, `--dry-run`, `--force` (skip the confirmation prompt), tenant options.
 **Behavior:** select matching dead letters (ordered by `dead_lettered_at`), then in batches of 100 (each batch one T10 transaction): set `pending`, `available_at = db_now() + i × spread / n`, `max_attempts = attempt_count + budget`, `replay_count + 1`, clear `dead_lettered_at`, insert an audit row per delivery, and settle the affected messages.
-**Output:** the number matched and replayed, and the first 20 ids.
-**Exit:** 0. 2 on a missing `--reason` or tenant scope.
+**Output:** the number selected with the first 20 ids, then the number replayed and skipped.
+**Selection:** delivery ids or filter options, not both. Ids need exactly one `--tenant` in shared and separate mode. `--endpoint` takes an id or a name, looked up within each tenant. `--limit` applies to the whole run, across tenants.
+**Exit:** 0. 2 on bad options, including a missing `--reason` or tenant scope. 3 when the capability check fails. 1 on a database error, or when a tenant could not be processed.
 **Safety:** shows the count and asks for confirmation unless `--force` or `--no-interaction` is given. Attempt history is never deleted. Replaying a large backlog to an endpoint with an open circuit just defers. Use `--spread` to avoid a thundering herd.
 
 ## outbox:discard-dead-letters (P6, additional)
@@ -87,7 +88,7 @@ The same filters as retry. Moves dead letters to `cancelled` with audit. Require
 **Purpose:** delete terminal outbound data past retention.
 Options: `--delivered-days=` (default `retention.delivered_days` = 7), `--include-dead-letters` with `--dead-letter-days=` (required when included, no default), `--chunk=` (default 1000), `--sleep-ms=` (between chunks, default 50), `--max-runtime=` (seconds, default 300), `--dry-run`, tenant options.
 **Behavior:** select messages in `completed`/`no_destinations` with `completed_at < cutoff`. For each chunk, in one transaction: delete their attempts, then deliveries, then messages. When `--include-dead-letters` is given, messages in `dead_lettered` whose deliveries are all terminal and whose `updated_at < dead-letter cutoff` are pruned the same way. Audit rows are never pruned by this command.
-**Exit:** 0 (including when `--max-runtime` stops it early, with a note). 1 on error.
+**Exit:** 0 (including when `--max-runtime` stops it early, with a note). 2 on bad options, such as `--include-dead-letters` without `--dead-letter-days` or the reverse. 3 when the capability check fails. 1 on error.
 **Safety:** never touches `pending`/`in_flight` rows. Short chunk transactions limit lock time and replication lag.
 
 ## inbox:retry-dead-letters (P8)

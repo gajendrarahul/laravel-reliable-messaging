@@ -39,6 +39,18 @@
 
 Replay example: `php artisan outbox:retry-dead-letters --tenant=acme --endpoint=erp --since="2026-12-10" --reason="ERP restored after INC-123" --spread=300`
 
+### Replaying a large backlog
+
+Everything replayed is due at once unless you say otherwise, and a receiver that has just recovered can fall over again.
+
+1. Fix the cause first, and check the receiver answers.
+2. Look before changing anything: add `--dry-run`.
+3. Replay a few (`--limit=10`) and watch them succeed.
+4. Replay the rest with `--spread`, long enough for the receiver. For example 10,000 deliveries with `--spread=1000` is about 10 a second.
+5. Repeat until nothing matches: one run takes at most 10,000.
+
+If a run is interrupted, run it again. Each batch of 100 is either replayed completely or not at all.
+
 ## 4. Procedures
 
 ### 4.1 Rotate an endpoint secret

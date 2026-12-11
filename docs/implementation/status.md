@@ -12,24 +12,22 @@ Last updated: 2026-12-11.
 | 3: Endpoints and delivery planning | pushed, CI passed | [phase-03](reports/phase-03-report.md) |
 | 4: Dispatcher and concurrency | approved, pushed | [phase-04](reports/phase-04-report.md) |
 | 5: HTTP transport | approved, pushed | [phase-05](reports/phase-05-report.md) |
+| 6: Retries and dead letters | approved, committed | [phase-06](reports/phase-06-report.md) |
 
-## Next: Phase 6 (retries and dead letters)
+## Next: Phase 7 (security)
 
-Spec: [phase-06-retry-dlq.md](phase-06-retry-dlq.md). **No Phase 6 code has been written yet.**
+Spec: [phase-07-security.md](phase-07-security.md). **No Phase 7 code has been written yet.**
 
-First, check that CI passed for the Phase 5 commits. It had not been checked when they were pushed, and the Toxiproxy step had never run there.
+If `git status` shows `main` ahead of `origin/main`, Phase 6 has not been pushed. CI on GitHub had not been checked for the Phase 5 commits when they were pushed, and the Toxiproxy step had never run there, so check it after the next push.
 
-What Phase 5 left for later:
-
-- **Not releasable until P7b:** `BasicDestinationGuard` is interim, and rotation does not yet sign with both secrets.
-- P6 should obey `Retry-After`; it already reaches `RetryContext`, and the fixed-delay policy ignores it.
+**Not releasable until P7b:** `BasicDestinationGuard` is interim, and rotation does not yet sign with both secrets.
 
 ## Waiting on the maintainer
 
 - OD-02: which license.
 - OD-04: how long a delivery may keep being deferred.
 - I-48: whether to list `guzzlehttp/psr7` and `psr/http-message` in `composer.json` (needs an ADR).
-- Review of choices made during implementation: OD-10, OD-12, OD-14, OD-15, OD-17 and OD-18 in [open-decisions](../architecture/open-decisions.md).
+- Review of choices made during implementation: OD-10, OD-12, OD-14, OD-15, OD-17, OD-18 and OD-19 in [open-decisions](../architecture/open-decisions.md).
 
 ## Setting up another machine
 

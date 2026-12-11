@@ -22,7 +22,7 @@ LRM dispatches Laravel events through the `EventPublisher` contract. Events are 
 | `Outbox\DeliverySucceeded` | T4 committed with outcome `delivered` | messageId, deliveryId, endpointId, attempt, httpStatus, durationMs | P5 |
 | `Outbox\DeliveryAttemptFailed` | T4 committed with a failure outcome (fired before RetryScheduled or DeadLettered) | + failureClass, failureCode, httpStatus | P5 |
 | `Outbox\DeliveryRetryScheduled` | Delivery returned to `pending` after a failure | + nextAttemptAt, delaySeconds | P6 |
-| `Outbox\DeliveryDeadLettered` | Delivery entered `dead_lettered` | + reasonCode, attempts | P6 |
+| `Outbox\DeliveryDeadLettered` | Delivery entered `dead_lettered` | + reasonCode (why no more attempts: `attempts_exhausted`, `not_retryable`, or a host policy's own), attempts. The failure code is on the `DeliveryAttemptFailed` before it. | P6 |
 | `Outbox\DeliveryDeferred` | Delivery deferred (circuit, probe, endpoint disabled) | + reason, until | P9 |
 | `Outbox\DeliveryCancelled` | Endpoint archived (P3), or a dead letter discarded (P6) | + reason, actor | P3/P6 |
 | `Outbox\DeliveryReplayed` | Operator replay committed | + actor, reason, attemptBudget | P6 |

@@ -34,7 +34,9 @@ Replay is controlled. It is **not** "reset and forget":
 4. The message is settled and returns from `dead_lettered` to `pending`.
 5. Events `DeliveryReplayed` are dispatched after commit.
 
-The guard is `WHERE id IN (...) AND tenant_id = ? AND status = 'dead_lettered'`. A concurrent replay of the same rows affects them only once, and the second operator sees "0 replayed (already replayed)".
+The guard is `WHERE id IN (...) AND tenant_id = ? AND status = 'dead_lettered'`. A concurrent replay of the same rows affects them only once; the second operator sees them counted as skipped.
+
+Dead letters of an **archived endpoint** are skipped too (`ReplayResult::$archivedEndpoint`): nothing can be sent to it, so they stay until they are discarded or pruned.
 
 ## Replay sequence
 
@@ -48,7 +50,7 @@ sequenceDiagram
     participant Endpoint
     Operator->>CLI: --tenant=acme --endpoint=erp --since=2026-12-10 --reason="ERP fixed" --spread=120
     CLI->>DB: SELECT dead letters matching filter (limit 100) — read-only
-    CLI-->>Operator: "37 deliveries will be replayed. Continue? [y/N]"
+    CLI-->>Operator: "37 deliveries selected (first 20 ids). Replay them? [y/N]"
     Operator->>CLI: y
     loop batches of ≤100
         CLI->>DB: BEGIN; UPDATE … SET status='pending', available_at=now+offset_i, max_attempts=attempt_count+12, replay_count+1 WHERE id IN (…) AND status='dead_lettered'
