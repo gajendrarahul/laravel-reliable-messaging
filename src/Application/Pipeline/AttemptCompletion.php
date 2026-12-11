@@ -16,7 +16,10 @@ use Gajendrarahul\ReliableMessaging\Domain\Delivery\CompletionCommand;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\DeliveryStatus;
 use Gajendrarahul\ReliableMessaging\Domain\Retry\RetryContext;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Clock;
+use Gajendrarahul\ReliableMessaging\Domain\Shared\EventBuffer;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
+use Gajendrarahul\ReliableMessaging\Events\Outbox\DeliveryAttemptFailed;
+use Gajendrarahul\ReliableMessaging\Events\Outbox\DeliverySucceeded;
 use Gajendrarahul\ReliableMessaging\Events\Outbox\StaleLeaseResultDiscarded;
 use Psr\Log\LoggerInterface;
 
@@ -88,7 +91,7 @@ final class AttemptCompletion
 
     private function store(DeliveryState $state, CompletionCommand $command, AttemptRecord $attempt): DeliveryResult
     {
-        $stored = $this->transactions->run($state->tenant, function () use ($state, $command, $attempt): bool {
+        $stored = $this->transactions->run($state->tenant, function (EventBuffer $events) use ($state, $command, $attempt): bool {
             // A lost lease means writing nothing at all.
             if (! $this->deliveries->complete($state->tenant, $command)) {
                 return false;
@@ -96,6 +99,7 @@ final class AttemptCompletion
 
             $this->attempts->record($state->tenant, $attempt);
             $this->messages->settle($state->tenant, $state->delivery->messageId);
+            $events->raise($this->event($state, $attempt));
 
             return true;
         });
@@ -144,5 +148,40 @@ final class AttemptCompletion
         }
 
         return DeliveryResult::Retry;
+    }
+
+    private function event(DeliveryState $state, AttemptRecord $attempt): DeliverySucceeded|DeliveryAttemptFailed
+    {
+        $delivery = $state->delivery;
+
+        if ($attempt->failureClass === null) {
+            return new DeliverySucceeded(
+                $state->tenant->tenantId,
+                $state->message?->correlationId,
+                $this->clock->now(),
+                $state->workerId,
+                $delivery->messageId->value,
+                $delivery->id->value,
+                $delivery->endpointId->value,
+                $attempt->attemptNumber,
+                (int) $attempt->httpStatus,
+                (int) $attempt->durationMs,
+            );
+        }
+
+        return new DeliveryAttemptFailed(
+            $state->tenant->tenantId,
+            $state->message?->correlationId,
+            $this->clock->now(),
+            $state->workerId,
+            $delivery->messageId->value,
+            $delivery->id->value,
+            $delivery->endpointId->value,
+            $attempt->attemptNumber,
+            $attempt->failureClass->value,
+            (string) $attempt->failureCode,
+            $attempt->httpStatus,
+            $attempt->durationMs,
+        );
     }
 }
