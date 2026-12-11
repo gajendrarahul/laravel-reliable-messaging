@@ -110,7 +110,8 @@ jobs:
       - name: Install dependencies (${{ matrix.deps }})
         run: composer update --prefer-${{ matrix.deps }} --no-progress
       - name: Installed versions
-        run: composer show laravel/framework orchestra/testbench phpunit/phpunit larastan/larastan phpstan/phpstan
+        # "composer show" accepts one package only, so filter the full list.
+        run: composer show | grep -E '^(laravel/framework|orchestra/testbench|phpunit/phpunit|larastan/larastan|phpstan/phpstan) '
       - name: PHPUnit (all suites)
         env:
           LRM_TEST_DATABASES: ${{ matrix.db }}
