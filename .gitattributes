@@ -8,6 +8,7 @@
 /.editorconfig      export-ignore
 /.gitattributes     export-ignore
 /.gitignore         export-ignore
+/CLAUDE.md          export-ignore
 /deptrac.yaml       export-ignore
 /deptrac.layers.yaml export-ignore
 /docker-compose.test.yml export-ignore
