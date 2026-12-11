@@ -1,0 +1,1 @@
+{"id":"0193b7c4-1111-7222-8333-444455556666","type":"order.placed","schema_version":1,"occurred_at":"2026-12-11T09:15:02.123456Z","aggregate":{"type":"order","id":"42"},"correlation_id":"0193b7c4-aaaa-7bbb-8ccc-ddddeeeeffff","causation_id":null,"tenant_id":"acme","data":{"total": 10.50,"name":"Zoë / ☕"}}
