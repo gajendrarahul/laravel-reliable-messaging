@@ -52,5 +52,10 @@ final readonly class Settings
         public bool $redisEnabled,
         public string $redisConnection,
         public string $redisKeyPrefix,
+        public int $httpMaxResponseBytes,
+        public int $httpExcerptBytes,
+        public string $httpUserAgent,
+        public ?string $httpProxy,
+        public ?string $httpCaBundle,
     ) {}
 }

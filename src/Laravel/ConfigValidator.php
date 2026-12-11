@@ -23,6 +23,9 @@ final class ConfigValidator
     /** What MySQL's MEDIUMTEXT payload column can hold. */
     private const MAX_PAYLOAD_BYTES = 16777215;
 
+    /** The excerpt is kept for every attempt, so it stays small. */
+    private const MAX_EXCERPT_BYTES = 16384;
+
     /**
      * @param  array<array-key, mixed>  $config  the "reliable-messaging" array
      *
@@ -145,7 +148,67 @@ final class ConfigValidator
             redisEnabled: $this->boolean($config, 'redis.enabled'),
             redisConnection: $this->text($config, 'redis.connection'),
             redisKeyPrefix: $this->text($config, 'redis.key_prefix'),
+            httpMaxResponseBytes: $this->integer($config, 'http.max_response_bytes', 1),
+            httpExcerptBytes: $this->excerptBytes($config, 'http.response_excerpt_bytes'),
+            httpUserAgent: $this->userAgent($config, 'http.user_agent'),
+            httpProxy: $this->optionalText($config, 'http.proxy'),
+            httpCaBundle: $this->caBundle($config, 'http.ca_bundle'),
         );
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $config
+     */
+    private function excerptBytes(array $config, string $key): int
+    {
+        $bytes = $this->integer($config, $key, 0);
+
+        if ($bytes > self::MAX_EXCERPT_BYTES) {
+            throw InvalidConfiguration::forKey($key, 'must be at most '.self::MAX_EXCERPT_BYTES.'.');
+        }
+
+        return $bytes;
+    }
+
+    /**
+     * It is sent as a header, so it must not be able to start another one.
+     *
+     * @param  array<array-key, mixed>  $config
+     */
+    private function userAgent(array $config, string $key): string
+    {
+        $value = $this->text($config, $key);
+
+        if (strlen($value) > 255 || preg_match('/\A[\x20-\x7e]+\z/', $value) !== 1) {
+            throw InvalidConfiguration::forKey($key, 'use at most 255 printable ASCII characters.');
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $config
+     */
+    private function optionalText(array $config, string $key): ?string
+    {
+        return $this->value($config, $key) === null ? null : $this->text($config, $key);
+    }
+
+    /**
+     * There is deliberately no way to turn certificate checking off, so false is
+     * not a value this accepts.
+     *
+     * @param  array<array-key, mixed>  $config
+     */
+    private function caBundle(array $config, string $key): ?string
+    {
+        $path = $this->optionalText($config, $key);
+
+        if ($path !== null && ! (is_file($path) && is_readable($path))) {
+            throw InvalidConfiguration::forKey($key, 'must be the path of a readable certificate file, or null.');
+        }
+
+        return $path;
     }
 
     /**
