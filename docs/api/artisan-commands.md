@@ -38,11 +38,12 @@ These are specifications only. Commands are implemented in the phases noted.
 | `--stop-when-empty` | off | Exit 0 when a full cycle claims nothing |
 | `--recovery-interval=` | 30 | Seconds between inline recoveries (0 disables; then the scheduled command is required) |
 | `--name=` | n/a | Optional label appended to worker_id |
+| `--db-retry-limit=` | 0 (forever) | Reconnect attempts before exiting 1 |
 | tenant options | n/a | See above |
 
 **Tenant behavior:** shared mode claims across tenants unless filtered. Separate mode does round-robin over `tenants()` (see [separate-database](../tenancy/separate-database.md)).
 **Expected output:** start banner (worker id, driver, server version, tenancy mode, options). `-v` adds one line per delivery: `delivered|retry|dead|deferred|stale d=<id8> e=<id8> a=<n> <status> <ms>ms`. A summary on stop.
-**Failure behavior:** a capability failure at start exits 3. Configuration invalid exits 2. Lost database connection: retry the connection with backoff (1, 2, 4 … 30 s) while logging ERROR, and exit 1 after `--db-retry-limit` (default 0 = forever). A per-tenant failure in separate mode skips the tenant with backoff.
+**Failure behavior:** a capability failure at start exits 3. Configuration invalid, bad options, or no transport bound (until HTTP delivery ships in P5) exits 2. More than `delivery.max_consecutive_internal_errors` internal errors in a row exits 1. Lost database connection: retry the connection with backoff (1, 2, 4 … 30 s) while logging ERROR, and exit 1 after `--db-retry-limit` (default 0 = forever). A per-tenant failure in separate mode skips the tenant with backoff.
 **Operational safety:** safe to run any number of instances. SIGTERM finishes the current attempt and releases unstarted items. Recommended supervisor `stopwaitsecs` ≥ `timeout + connect_timeout + 10` (30 s with the defaults).
 
 ## inbox:work (P8)
@@ -55,7 +56,8 @@ The same options and semantics as `outbox:work`, applied to `inbox_messages` and
 **Purpose:** run lease recovery once (and the settle sweep) for outbox and/or inbox.
 Options: `--target=outbox|inbox|all` (default all), `--limit=` (default 1000 rows per tenant), `--dry-run`, tenant options.
 **Output:** a table of tenant, target, released (unstarted), abandoned→retry, abandoned→dead, settled.
-**Exit:** 0. 3 when the capability check fails. 1 on a database error.
+Also `--actor=` (default `cli:<OS user>`, written to the audit log) and `--json`. `--target=inbox` is not available until P8.
+**Exit:** 0. 2 on bad options. 3 when the capability check fails. 1 on a database error, or when a tenant could not be recovered.
 **Safety:** idempotent and concurrency-safe (SKIP LOCKED). Recommended schedule: every minute with `->withoutOverlapping()`. Overlap protection is not needed for correctness.
 
 ## outbox:status (P9)

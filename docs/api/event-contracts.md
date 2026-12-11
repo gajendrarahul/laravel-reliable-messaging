@@ -6,7 +6,7 @@ LRM dispatches Laravel events through the `EventPublisher` contract. Events are 
 
 | Field | Type | Notes |
 |---|---|---|
-| `tenantId` | string | Always present |
+| `tenantId` | string | Always present, except on `WorkerStarted` and `WorkerStopping`: a worker serves many tenants |
 | `correlationId` | ?string | When known |
 | `occurredAt` | `DateTimeImmutable` | When LRM observed the transition |
 | `workerId` | ?string | For worker-originated events |

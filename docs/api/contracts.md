@@ -57,8 +57,8 @@ interface MessageRepository extends TenantAwareRepository
     public function find(TenantContext $t, MessageId $id): ?MessageRecord;
     /** Locks the row (FOR UPDATE) and recomputes status from deliveries; must run inside a TransactionRunner transaction. */
     public function settle(TenantContext $t, MessageId $id): MessageStatus;
-    /** @return list<MessageId> Pending messages with no non-terminal deliveries (settle sweep). */
-    public function findUnsettled(TenantContext $t, int $limit, int $minAgeSeconds): array;
+    /** @return list<UnsettledMessage> Pending messages with no non-terminal deliveries (settle sweep). Locks them, skipping locked ones. */
+    public function findUnsettled(TenantContext $t, int $limit, int $minAgeSeconds, ?array $tenants = null, array $excludeTenants = []): array;
     public function pruneCompleted(TenantContext $t, \DateTimeImmutable $before, int $chunk): int;
 }
 ```
@@ -75,7 +75,9 @@ interface DeliveryRepository extends TenantAwareRepository
     /** T4 core: conditional status update. Returns false if lease lost (caller must not write anything else). */
     public function complete(TenantContext $t, CompletionCommand $cmd): bool;
     /** T5: release (no defer) or defer until; never consumes attempts. */
-    public function release(TenantContext $t, DeliveryId $id, LeaseToken $lease, ?int $deferSeconds, ?DeferReason $reason): bool;
+    public function release(TenantContext $t, DeliveryId $id, LeaseToken $lease, ?int $deferSeconds = null, ?DeferReason $reason = null): bool;
+    /** Cancels a delivery this lease holds, before its attempt begins (archived endpoint). */
+    public function cancelLeased(TenantContext $t, DeliveryId $id, LeaseToken $lease, string $failureCode): bool;
     /** Cancels pending deliveries only. @return list<CancelledDelivery> */
     public function cancelPendingForEndpoint(TenantContext $t, EndpointId $endpoint): array;
     /** @return list<DeliveryRecord> */
@@ -94,12 +96,17 @@ interface MessageClaimStrategy
     /** T2. Returns leased rows; empty list when nothing eligible. Never blocks on locked rows. */
     public function claim(TenantContext $t, ClaimTarget $target, ClaimRequest $request): ClaimBatch;
     /** T6 selection: rows with expired leases, locked with SKIP LOCKED, inside the caller's transaction. */
-    public function lockExpired(TenantContext $t, ClaimTarget $target, int $limit): array;
-    public function supports(DatabaseCapabilities $caps): bool;
+    public function lockExpired(TenantContext $t, ClaimTarget $target, int $limit, ?array $tenants = null, array $excludeTenants = []): array;
+}
+
+interface ClaimStrategyFactory
+{
+    /** @throws UnsupportedDatabase */
+    public function for(TenantContext $t): MessageClaimStrategy;
 }
 ```
-`ClaimRequest`: `batchSize` (1..500), `leaseSeconds`, `workerId`, `?list<string> tenantFilter` (shared-mode pinning), `?list<string> excludeTenants`.
-`ClaimBatch`: `leaseToken`, `list<LeasedRow>`.
+`ClaimRequest`: `batchSize` (1..500), `leaseSeconds`, `workerId`, `?list<string> tenants` (shared-mode pinning), `list<string> excludeTenants`.
+`ClaimBatch`: `lease`, `list<LeasedDelivery>`.
 Errors: `UnsupportedDatabase` from the factory when no strategy supports the detected capabilities. **There is no fallback strategy.**
 
 ## TransportDriver (public, rule a/c: `HttpTransportDriver`, `FakeTransport`)
@@ -245,7 +252,10 @@ interface InboxProcessor
 | `EndpointRepository` | Store endpoints and read their subscriptions | `DbEndpointRepository` |
 | `AuditLog` | Append operator actions in the caller's transaction | `DbAuditLog` |
 | `SecretGenerator` | Create new signing secrets | `Infrastructure\Security\SecretGenerator` |
-| `WakeupNotifier` | Best-effort worker wake-up | `NullWakeupNotifier`, `RedisWakeupNotifier` |
+| `AttemptRepository` | Append attempt history | `DbAttemptRepository` |
+| `WorkerDatabase` | Check, configure, reconnect and close a worker's database session | `DbWorkerDatabase` |
+| `Tenancy\TenantActivation` | Run work with a tenant active | `TenantScope` |
+| `WakeupNotifier` | Best-effort worker wake-up: `notify()` after a commit, `wait()` while idle | `NullWakeupNotifier`, `RedisWakeupNotifier` |
 | `MetricsRecorder` | Counters, gauges, histograms | `NullMetricsRecorder`, `LogMetricsRecorder`, host adapters |
 | `SecretCipher` | Encrypt and decrypt endpoint secrets | `LaravelSecretCipher` |
 | `DnsResolver` | Resolve A/AAAA records | `SystemDnsResolver`, `StaticDnsResolver` (tests) |

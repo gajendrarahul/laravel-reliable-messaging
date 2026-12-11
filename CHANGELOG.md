@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `Messaging::transaction()`, `Messaging::withContext()` and `Messaging::context()`.
 - Phase 3: `Messaging::endpoints()` creates, updates, enables, disables, archives and lists webhook endpoints, and rotates their signing secrets. Secrets are encrypted at rest and shown once. Every change is written to the audit log.
 - `record()` creates one delivery for each endpoint subscribed to the event type. Archiving an endpoint cancels its pending deliveries. The `EndpointChanged` and `DeliveryCancelled` events fire after commit. Nothing is sent yet.
+- Phase 4: the `outbox:work` and `outbox:recover-expired` commands. Any number of workers can claim deliveries at once on PostgreSQL and MySQL; a delivery whose worker dies is recovered when its lease expires; SIGTERM finishes the current delivery and releases the rest. Optional Redis wake-up. Events `DeliveryLeaseExpired`, `StaleLeaseResultDiscarded`, `WorkerStarted`, `WorkerStopping` and `TenantSkipped`. No HTTP transport yet, so `outbox:work` refuses to start.
+- A `redis` service in `docker-compose.test.yml`.
 
 ### Removed
 

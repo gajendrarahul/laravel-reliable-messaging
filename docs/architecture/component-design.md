@@ -53,7 +53,7 @@ Value objects and primitives: `MessageId`, `DeliveryId`, `InboxMessageId`, `Endp
 `PostgresSkipLockedClaimStrategy`, `MySqlSkipLockedClaimStrategy` (both implement `MessageClaimStrategy`), `ClaimTarget` (deliveries | inbox: table, status names, index name), `ClaimStrategyFactory` (picks by driver **after** the capability check passes, and throws `UnsupportedDatabase` otherwise; no fallback).
 
 ### 9. Tenancy
-Domain: `TenantContext` (tenantId, connectionName), `TenancyMode` (enum `single`, `shared`, `separate`). Infrastructure: `SingleTenantResolver`, `ConfigTenantConnectionResolver`, `NullTenantDatabaseManager`, `TenantScope` (enter/leave with a guaranteed `finally`), `TenantIterator` (round-robin over `TenantDatabaseManager::tenants()`). Hosts implement the contracts for real tenancy.
+Domain: `TenantContext` (tenantId, connectionName), `TenancyMode` (enum `single`, `shared`, `separate`). Infrastructure: `SingleTenantResolver`, `ConfigTenantConnectionResolver`, `NullTenantDatabaseManager`, `TenantScope` (enter/leave with a guaranteed `finally`). `TenantIterator` (round-robin over `TenantDatabaseManager::tenants()`) is in `Application\Dispatch` since P4 (I-32). Hosts implement the contracts for real tenancy.
 
 ### 10. Dispatcher (`Application\Dispatch\`)
 `OutboxWorker` and `InboxWorkerLoop`: the long-running loop with adaptive sleep, wake-up listening, stop conditions, signals, the recovery cadence, tenant iteration and memory checks. `WorkerIdentity`, `WorkerOptions`, `StopSignal`. It does not know about HTTP. It hands each leased item to the pipeline or processor runner.

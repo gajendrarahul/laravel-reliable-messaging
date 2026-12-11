@@ -22,6 +22,9 @@
 | `messaging.worker.started` / `stopping` / `stopped` | INFO | Lifecycle |
 | `messaging.worker.capability_refused` | CRITICAL | Unsupported database |
 | `messaging.worker.uncertified_database` | WARNING | Version warning |
+| `messaging.worker.database_unreachable` | ERROR | Lost connection; the worker retries with backoff |
+| `messaging.worker.reconnect_failed` | DEBUG | A reconnect attempt failed |
+| `messaging.wakeup_unavailable` | WARNING (at most once a minute) | Redis cannot be reached; the worker polls |
 | `messaging.delivery.succeeded` | DEBUG (INFO when `observability.log_level=info`) | 2xx |
 | `messaging.delivery.failed` | WARNING (transient) / ERROR (others) | Failure |
 | `messaging.delivery.dead_lettered` | WARNING | DLQ |
@@ -35,7 +38,7 @@
 | `messaging.inbox.duplicate_payload_mismatch` | WARNING | Same key, different body |
 | `messaging.inbox.lease_exceeded` | WARNING | Slow processor |
 | `messaging.internal_error` | ERROR | Pipeline exception (class, stage, ids; stack trace at DEBUG) |
-| `messaging.tenant.skipped` | ERROR | Separate mode tenant failure |
+| `messaging.tenant.skipped` | ERROR | A tenant could not be served |
 | `messaging.transaction_leak` | CRITICAL | Processor left a transaction open |
 | `messaging.listener_failed` | ERROR | Event listener exception |
 
