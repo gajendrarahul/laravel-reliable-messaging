@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Database capability checks that refuse unsafe servers, SQL dialects, and a transaction runner that publishes events only after commit.
 - Single, shared-database and separate-database tenancy with guaranteed tenant deactivation and a connection identity check.
 - Dependency `ramsey/uuid` for UUIDv7 identifiers.
+- Phase 2: `Messaging::record()` stores a message in the caller's database transaction, with the `OutboxableEvent` contract, idempotency keys, correlation and causation ids, payload limits, and the `MessageRecorded` event after commit. Nothing is delivered yet.
+- `Messaging::transaction()`, `Messaging::withContext()` and `Messaging::context()`.
 
 ### Removed
 

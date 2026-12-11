@@ -239,6 +239,8 @@ interface InboxProcessor
 |---|---|---|
 | `TransactionRunner` | Run LRM-owned transactions (isolation, timeouts, buffer events until commit) | `DbTransactionRunner` |
 | `EventPublisher` | Dispatch lifecycle events after commit | `LaravelEventPublisher`, `RecordingEventPublisher` (tests) |
+| `HostTransaction` | See whether the host has a transaction open, and run a callback after it commits | `DbHostTransaction` |
+| `DeliveryPlanner` | Decide where a message goes | `EmptyDeliveryPlanner` until P3 |
 | `WakeupNotifier` | Best-effort worker wake-up | `NullWakeupNotifier`, `RedisWakeupNotifier` |
 | `MetricsRecorder` | Counters, gauges, histograms | `NullMetricsRecorder`, `LogMetricsRecorder`, host adapters |
 | `SecretCipher` | Encrypt and decrypt endpoint secrets | `LaravelSecretCipher` |

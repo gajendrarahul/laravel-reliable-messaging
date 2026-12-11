@@ -2,7 +2,7 @@
 
 `gajendrarahul/laravel-reliable-messaging`: a transactional outbox and inbox for Laravel. It delivers webhooks over HTTP at least once, with leases, retries, dead letters, circuit breakers and multi-tenancy, on PostgreSQL and MySQL.
 
-> **Status: Phase 1 (database and tenancy).** The schema, the database safety checks, the transaction runner and the tenancy layer exist. Nothing records or delivers messages yet. Do not use it in an application.
+> **Status: Phase 2 (recording messages).** `Messaging::record()` stores a message in the same transaction as your business data. Nothing delivers it yet. Do not use it in an application.
 
 ## Requirements (targets for v1)
 
