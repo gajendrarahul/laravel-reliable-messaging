@@ -65,7 +65,10 @@
         "format:check": "pint --test",
         "analyse": "phpstan analyse --memory-limit=1G --no-progress",
         "deptrac": "deptrac analyse --no-progress",
-        "test": "phpunit",
+        "test": [
+            "Composer\\Config::disableProcessTimeout",
+            "phpunit"
+        ],
         "test:unit": "phpunit --testsuite=Unit,Architecture",
         "test:integration": "phpunit --testsuite=Integration",
         "ci": [
