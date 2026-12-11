@@ -20,6 +20,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Delivery\CompletionCommand;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\DeliveryStatus;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\LeasedDelivery;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageStatus;
+use Gajendrarahul\ReliableMessaging\Domain\Message\Settlement;
 use Gajendrarahul\ReliableMessaging\Domain\Retry\RetryContext;
 use Gajendrarahul\ReliableMessaging\Domain\Retry\RetryDecision;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\DeliveryId;
@@ -107,7 +108,7 @@ final class RecoveryDecisionTest extends TestCase
         });
 
         $messages = $this->createStub(MessageRepository::class);
-        $messages->method('settle')->willReturn(MessageStatus::Pending);
+        $messages->method('settle')->willReturn(new Settlement(MessageStatus::Pending, false));
 
         $recovery = new LeaseRecovery(
             new class implements TransactionRunner

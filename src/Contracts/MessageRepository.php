@@ -7,7 +7,7 @@ namespace Gajendrarahul\ReliableMessaging\Contracts;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantAwareRepository;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageDraft;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageRecord;
-use Gajendrarahul\ReliableMessaging\Domain\Message\MessageStatus;
+use Gajendrarahul\ReliableMessaging\Domain\Message\Settlement;
 use Gajendrarahul\ReliableMessaging\Domain\Message\StoredMessageRef;
 use Gajendrarahul\ReliableMessaging\Domain\Message\UnsettledMessage;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\MessageId;
@@ -31,7 +31,7 @@ interface MessageRepository extends TenantAwareRepository
      * Locks the message and sets its status from its deliveries. Call it inside
      * a transaction, after changing the deliveries.
      */
-    public function settle(TenantContext $tenant, MessageId $id): MessageStatus;
+    public function settle(TenantContext $tenant, MessageId $id): Settlement;
 
     /**
      * Locks pending messages that have no pending or in-flight delivery, skipping

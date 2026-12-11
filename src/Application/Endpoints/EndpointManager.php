@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Gajendrarahul\ReliableMessaging\Application\Endpoints;
 
 use Gajendrarahul\ReliableMessaging\Application\Recording\RecordingConnection;
+use Gajendrarahul\ReliableMessaging\Application\SettlementEvents;
 use Gajendrarahul\ReliableMessaging\Contracts\AuditLog;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\EndpointRepository;
@@ -149,12 +150,12 @@ final class EndpointManager
             }
             ksort($messages, SORT_STRING);
 
-            foreach ($messages as $message) {
-                $this->messages->settle($tenant, $message);
-            }
-
             foreach ($cancelled as $delivery) {
                 $events->raise($this->cancelledEvent($tenant, $id, $delivery, $actor));
+            }
+
+            foreach ($messages as $message) {
+                SettlementEvents::raise($events, $tenant->tenantId, $message, $this->messages->settle($tenant, $message), $this->clock->now());
             }
 
             $view = $this->require($this->endpoints->find($tenant, $id));

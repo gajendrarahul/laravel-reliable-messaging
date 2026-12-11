@@ -86,7 +86,7 @@ final class DeliveryRepositoryTest extends IntegrationTestCase
     private function settle(Connection $db, string $message): MessageStatus
     {
         return $db->transaction(fn (): MessageStatus => $this->application()->make(MessageRepository::class)
-            ->settle($this->tenant(), new MessageId($message)));
+            ->settle($this->tenant(), new MessageId($message))->status);
     }
 
     private function statusOf(Connection $db, string $delivery): mixed

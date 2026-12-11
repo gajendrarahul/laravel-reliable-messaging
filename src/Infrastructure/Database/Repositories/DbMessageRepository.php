@@ -10,6 +10,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Message\MessageDraft;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageRecord;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageSettlement;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageStatus;
+use Gajendrarahul\ReliableMessaging\Domain\Message\Settlement;
 use Gajendrarahul\ReliableMessaging\Domain\Message\StoredMessageRef;
 use Gajendrarahul\ReliableMessaging\Domain\Message\UnsettledMessage;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\MessageId;
@@ -109,7 +110,7 @@ final class DbMessageRepository implements MessageRepository
         );
     }
 
-    public function settle(TenantContext $tenant, MessageId $id): MessageStatus
+    public function settle(TenantContext $tenant, MessageId $id): Settlement
     {
         $connection = $this->connection($tenant);
         $now = new Expression($this->dialects->for($connection)->dbNow());
@@ -119,24 +120,36 @@ final class DbMessageRepository implements MessageRepository
             ->where('id', $id->value);
 
         // Locking first makes concurrent settles count each other's committed deliveries.
-        $row = (array) ((clone $message)->lockForUpdate()->first(['status'])
+        $row = (array) ((clone $message)->lockForUpdate()->first(['status', 'correlation_id'])
             ?? throw new \LogicException('Cannot settle a message that does not exist.'));
         $current = MessageStatus::from($this->text($row, 'status'));
+        $correlation = $this->text($row, 'correlation_id');
 
         if ($current === MessageStatus::NoDestinations) {
-            return $current;
+            return new Settlement($current, false, 0, $correlation);
         }
 
-        $statuses = $connection->table($this->tables->deliveries())
+        $counts = $connection->table($this->tables->deliveries())
             ->useWritePdo()
             ->where('message_id', $id->value)
-            ->distinct()
-            ->pluck('status')
+            ->groupBy('status')
+            ->selectRaw('status, COUNT(*) AS total')
+            ->get()
             ->all();
-        $status = MessageSettlement::statusFor(array_values(array_map(
-            static fn (mixed $value): DeliveryStatus => DeliveryStatus::from(is_string($value) ? $value : ''),
-            $statuses,
-        )));
+        $statuses = [];
+        $dead = 0;
+
+        foreach ($counts as $count) {
+            $count = (array) $count;
+            $delivery = DeliveryStatus::from($this->text($count, 'status'));
+            $statuses[] = $delivery;
+
+            if ($delivery === DeliveryStatus::DeadLettered) {
+                $dead = $this->integer($count, 'total');
+            }
+        }
+
+        $status = MessageSettlement::statusFor($statuses);
 
         if ($status !== $current) {
             $message->update([
@@ -146,7 +159,7 @@ final class DbMessageRepository implements MessageRepository
             ]);
         }
 
-        return $status;
+        return new Settlement($status, $status !== $current, $dead, $correlation);
     }
 
     public function findUnsettled(TenantContext $tenant, int $limit, int $minAgeSeconds, ?array $tenants = null, array $excludeTenants = []): array

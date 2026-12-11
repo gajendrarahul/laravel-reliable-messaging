@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Application\Dispatch;
 
+use Gajendrarahul\ReliableMessaging\Application\SettlementEvents;
 use Gajendrarahul\ReliableMessaging\Contracts\AttemptRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\AuditLog;
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
@@ -23,7 +24,9 @@ use Gajendrarahul\ReliableMessaging\Domain\Shared\Clock;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\EventBuffer;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
+use Gajendrarahul\ReliableMessaging\Events\Outbox\DeliveryDeadLettered;
 use Gajendrarahul\ReliableMessaging\Events\Outbox\DeliveryLeaseExpired;
+use Gajendrarahul\ReliableMessaging\Events\Outbox\DeliveryRetryScheduled;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -104,6 +107,8 @@ final class LeaseRecovery
             foreach ($expired as $delivery) {
                 $tenant = new TenantContext($delivery->tenantId, $scope->connectionName);
 
+                $decision = null;
+
                 if ($delivery->attemptStarted) {
                     $decision = $this->decide($delivery);
                     $recovered = $this->abandon($tenant, $delivery, $decision);
@@ -143,17 +148,54 @@ final class LeaseRecovery
                     $delivery->attemptStarted,
                     $delivery->leasedBy,
                 ));
+
+                if ($decision !== null) {
+                    $events->raise($this->whatNext($delivery, $decision, $request->workerId));
+                }
             }
 
             // In id order, so concurrent runs lock shared messages the same way.
             ksort($messages, SORT_STRING);
 
             foreach ($messages as [$tenant, $messageId]) {
-                $this->messages->settle($tenant, $messageId);
+                $settlement = $this->messages->settle($tenant, $messageId);
+                SettlementEvents::raise($events, $tenant->tenantId, $messageId, $settlement, $this->clock->now(), $request->workerId);
             }
 
             return [count($expired), $counts];
         });
+    }
+
+    private function whatNext(LeasedDelivery $delivery, RetryDecision $decision, ?string $workerId): DeliveryRetryScheduled|DeliveryDeadLettered
+    {
+        $now = $this->clock->now();
+
+        if ($decision->delaySeconds === null) {
+            return new DeliveryDeadLettered(
+                $delivery->tenantId,
+                null,
+                $now,
+                $workerId,
+                $delivery->messageId->value,
+                $delivery->id->value,
+                $delivery->endpointId->value,
+                (string) $decision->deadLetterReason,
+                $delivery->attemptCount,
+            );
+        }
+
+        return new DeliveryRetryScheduled(
+            $delivery->tenantId,
+            null,
+            $now,
+            $workerId,
+            $delivery->messageId->value,
+            $delivery->id->value,
+            $delivery->endpointId->value,
+            $delivery->attemptCount,
+            $now->modify("+{$decision->delaySeconds} seconds"),
+            $decision->delaySeconds,
+        );
     }
 
     /** Records the attempt that never reported back, then retries or gives up. */
@@ -202,7 +244,7 @@ final class LeaseRecovery
     /** On a healthy system this finds nothing. */
     private function sweep(TenantContext $scope, RecoveryRequest $request): RecoveryCounts
     {
-        $counts = $this->transactions->run($scope, function () use ($scope, $request): RecoveryCounts {
+        $counts = $this->transactions->run($scope, function (EventBuffer $events) use ($scope, $request): RecoveryCounts {
             $counts = new RecoveryCounts;
             $unsettled = $this->messages->findUnsettled(
                 $scope,
@@ -213,7 +255,8 @@ final class LeaseRecovery
             );
 
             foreach ($unsettled as $message) {
-                $this->messages->settle(new TenantContext($message->tenantId, $scope->connectionName), $message->id);
+                $settlement = $this->messages->settle(new TenantContext($message->tenantId, $scope->connectionName), $message->id);
+                SettlementEvents::raise($events, $message->tenantId, $message->id, $settlement, $this->clock->now(), $request->workerId);
                 $counts->add($message->tenantId, RecoveryCounts::SETTLED);
             }
 

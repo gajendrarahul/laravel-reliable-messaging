@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Application\Pipeline;
 
+use Gajendrarahul\ReliableMessaging\Application\SettlementEvents;
 use Gajendrarahul\ReliableMessaging\Contracts\AttemptRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\CircuitBreaker;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
@@ -17,10 +18,13 @@ use Gajendrarahul\ReliableMessaging\Domain\Delivery\AttemptRecord;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\CompletionCommand;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\DeliveryStatus;
 use Gajendrarahul\ReliableMessaging\Domain\Retry\RetryContext;
+use Gajendrarahul\ReliableMessaging\Domain\Retry\RetryDecision;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Clock;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\EventBuffer;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
 use Gajendrarahul\ReliableMessaging\Events\Outbox\DeliveryAttemptFailed;
+use Gajendrarahul\ReliableMessaging\Events\Outbox\DeliveryDeadLettered;
+use Gajendrarahul\ReliableMessaging\Events\Outbox\DeliveryRetryScheduled;
 use Gajendrarahul\ReliableMessaging\Events\Outbox\DeliverySucceeded;
 use Gajendrarahul\ReliableMessaging\Events\Outbox\StaleLeaseResultDiscarded;
 use Psr\Log\LoggerInterface;
@@ -65,7 +69,7 @@ final class AttemptCompletion
             ? CompletionCommand::deadLetter($delivery->id, $delivery->lease, $class, $code, $httpStatus)
             : CompletionCommand::retry($delivery->id, $delivery->lease, $decision->delaySeconds, $class, $code, $httpStatus);
 
-        return $this->store($state, $command, $this->attempt($state, AttemptOutcome::failure($class), $class, $code, $errorMessage));
+        return $this->store($state, $command, $this->attempt($state, AttemptOutcome::failure($class), $class, $code, $errorMessage), $decision);
     }
 
     private function attempt(
@@ -92,9 +96,9 @@ final class AttemptCompletion
         );
     }
 
-    private function store(DeliveryState $state, CompletionCommand $command, AttemptRecord $attempt): DeliveryResult
+    private function store(DeliveryState $state, CompletionCommand $command, AttemptRecord $attempt, ?RetryDecision $decision = null): DeliveryResult
     {
-        $stored = $this->transactions->run($state->tenant, function (EventBuffer $events) use ($state, $command, $attempt): bool {
+        $stored = $this->transactions->run($state->tenant, function (EventBuffer $events) use ($state, $command, $attempt, $decision): bool {
             // A lost lease means writing nothing at all.
             if (! $this->deliveries->complete($state->tenant, $command)) {
                 return false;
@@ -107,8 +111,14 @@ final class AttemptCompletion
                 $state->circuit ?? CircuitDecision::allow(),
                 $attempt->outcome,
             );
-            $this->messages->settle($state->tenant, $state->delivery->messageId);
+            $settlement = $this->messages->settle($state->tenant, $state->delivery->messageId);
             $events->raise($this->event($state, $attempt));
+
+            if ($decision !== null) {
+                $events->raise($this->whatNext($state, $decision, $attempt));
+            }
+
+            SettlementEvents::raise($events, $state->tenant->tenantId, $state->delivery->messageId, $settlement, $this->clock->now(), $state->workerId);
 
             return true;
         });
@@ -157,6 +167,40 @@ final class AttemptCompletion
         }
 
         return DeliveryResult::Retry;
+    }
+
+    /** After a failure: try again later, or give up. */
+    private function whatNext(DeliveryState $state, RetryDecision $decision, AttemptRecord $attempt): DeliveryRetryScheduled|DeliveryDeadLettered
+    {
+        $delivery = $state->delivery;
+        $now = $this->clock->now();
+
+        if ($decision->delaySeconds === null) {
+            return new DeliveryDeadLettered(
+                $state->tenant->tenantId,
+                $state->message?->correlationId,
+                $now,
+                $state->workerId,
+                $delivery->messageId->value,
+                $delivery->id->value,
+                $delivery->endpointId->value,
+                (string) $decision->deadLetterReason,
+                $attempt->attemptNumber,
+            );
+        }
+
+        return new DeliveryRetryScheduled(
+            $state->tenant->tenantId,
+            $state->message?->correlationId,
+            $now,
+            $state->workerId,
+            $delivery->messageId->value,
+            $delivery->id->value,
+            $delivery->endpointId->value,
+            $attempt->attemptNumber,
+            $now->modify("+{$decision->delaySeconds} seconds"),
+            $decision->delaySeconds,
+        );
     }
 
     private function event(DeliveryState $state, AttemptRecord $attempt): DeliverySucceeded|DeliveryAttemptFailed

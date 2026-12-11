@@ -7,6 +7,7 @@ namespace Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryReport;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryResult;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryState;
+use Gajendrarahul\ReliableMessaging\Application\SettlementEvents;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\TransactionRunner;
@@ -75,7 +76,6 @@ final class EndpointGate implements Stage
                 return false;
             }
 
-            $this->messages->settle($state->tenant, $delivery->messageId);
             $events->raise(new DeliveryCancelled(
                 $state->tenant->tenantId,
                 $this->clock->now(),
@@ -86,6 +86,14 @@ final class EndpointGate implements Stage
                 $state->workerId,
                 $state->workerId,
             ));
+            SettlementEvents::raise(
+                $events,
+                $state->tenant->tenantId,
+                $delivery->messageId,
+                $this->messages->settle($state->tenant, $delivery->messageId),
+                $this->clock->now(),
+                $state->workerId,
+            );
 
             return true;
         });
