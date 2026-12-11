@@ -70,11 +70,18 @@ final class SigningSecretRedactionTest extends TestCase
     #[DataProvider('invalid')]
     public function test_a_malformed_secret_is_rejected_without_repeating_it(string $value): void
     {
+        // Some PHP setups keep arguments in stack traces. Test with that on.
+        $before = (string) ini_set('zend.exception_ignore_args', '0');
+
         try {
             new SigningSecret($value);
             self::fail('Expected InvalidSecret.');
         } catch (InvalidSecret $e) {
-            self::assertStringNotContainsString(substr($value, 6, 12), (string) $e);
+            self::assertStringNotContainsString(substr($value, 6, 12), $e->getMessage());
+            // The first frame is the constructor call.
+            self::assertInstanceOf(\SensitiveParameterValue::class, $e->getTrace()[0]['args'][0] ?? null);
+        } finally {
+            ini_set('zend.exception_ignore_args', $before);
         }
     }
 }
