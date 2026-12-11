@@ -51,8 +51,10 @@ final class TestCertificates
         file_put_contents($directory.'/openssl.cnf', self::CONFIG);
 
         $options = ['config' => $directory.'/openssl.cnf', 'digest_alg' => 'sha256'];
+        // An elliptic curve key has no size to choose, but PHP 8.3 refuses to
+        // make one unless private_key_bits is at least 384.
         $key = static fn (): \OpenSSLAsymmetricKey => openssl_pkey_new(
-            $options + ['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1'],
+            $options + ['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1', 'private_key_bits' => 2048],
         ) ?: throw new \RuntimeException('No key: '.openssl_error_string());
 
         $sign = static function (string $name, \OpenSSLAsymmetricKey $subject, ?\OpenSSLCertificate $authority, \OpenSSLAsymmetricKey $signer, int $days, string $section) use ($options): \OpenSSLCertificate {
