@@ -12,6 +12,11 @@ final class MySqlDialect implements SqlDialect
         return 'UTC_TIMESTAMP(6)';
     }
 
+    public function clockNow(): string
+    {
+        return 'UTC_TIMESTAMP(6)';
+    }
+
     public function addSeconds(string $expression): string
     {
         return "({$expression} + INTERVAL ? SECOND)";

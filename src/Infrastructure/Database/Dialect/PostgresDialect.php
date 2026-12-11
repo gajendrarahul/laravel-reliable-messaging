@@ -11,6 +11,12 @@ final class PostgresDialect implements SqlDialect
         return 'now()';
     }
 
+    public function clockNow(): string
+    {
+        // now() is frozen at the start of the transaction.
+        return 'clock_timestamp()';
+    }
+
     public function addSeconds(string $expression): string
     {
         return "({$expression} + make_interval(secs => ?))";

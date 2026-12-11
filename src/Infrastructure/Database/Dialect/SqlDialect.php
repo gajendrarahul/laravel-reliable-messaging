@@ -17,7 +17,19 @@ interface SqlDialect
      */
     public function dbNow(): string;
 
-    /** $expression plus a number of seconds given by ONE "?" binding. */
+    /**
+     * The time right now, even in the middle of a long transaction.
+     *
+     * @return literal-string
+     */
+    public function clockNow(): string;
+
+    /**
+     * $expression plus a number of seconds given by ONE "?" binding.
+     *
+     * @param  literal-string  $expression
+     * @return literal-string
+     */
     public function addSeconds(string $expression): string;
 
     public function isolationStatement(): string;

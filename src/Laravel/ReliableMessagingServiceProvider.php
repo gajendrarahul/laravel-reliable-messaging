@@ -8,6 +8,7 @@ use Gajendrarahul\ReliableMessaging\Application\Endpoints\EndpointManager;
 use Gajendrarahul\ReliableMessaging\Application\Recording\DbDeliveryPlanner;
 use Gajendrarahul\ReliableMessaging\Application\Recording\DbOutboxRecorder;
 use Gajendrarahul\ReliableMessaging\Application\Recording\RecordingConnection;
+use Gajendrarahul\ReliableMessaging\Contracts\AttemptRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\AuditLog;
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryPlanner;
@@ -42,6 +43,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\CurrentDatabaseName;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbHostTransaction;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbTransactionRunner;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Dialect\SqlDialectFactory;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbAttemptRepository;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbAuditLog;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbDeliveryRepository;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbEndpointRepository;
@@ -255,6 +257,8 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
      */
     private function registerDispatch(): void
     {
+        $this->app->bind(AttemptRepository::class, DbAttemptRepository::class);
+
         // Scoped: they remember which servers and sessions have been checked.
         $this->app->scoped(DbClaimStrategyFactory::class, static fn (Application $app): DbClaimStrategyFactory => new DbClaimStrategyFactory(
             $app->make(DatabaseManager::class),

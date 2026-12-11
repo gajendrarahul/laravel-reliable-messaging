@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Gajendrarahul\ReliableMessaging\Tests\Support;
 
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
+use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimBatch;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimTarget;
+use Gajendrarahul\ReliableMessaging\Domain\Delivery\LeasedDelivery;
 use Illuminate\Database\Connection;
 use Ramsey\Uuid\Uuid;
 
@@ -98,6 +100,19 @@ abstract class DispatchTestCase extends EndpointTestCase
         );
     }
 
+    protected function claimOne(): LeasedDelivery
+    {
+        $batch = $this->claim(1);
+        self::assertCount(1, $batch->deliveries);
+
+        return $batch->deliveries[0];
+    }
+
+    protected function deliveries(): DeliveryRepository
+    {
+        return $this->application()->make(DeliveryRepository::class);
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -120,6 +135,36 @@ abstract class DispatchTestCase extends EndpointTestCase
     protected function delivery(Connection $db, string $id): array
     {
         return $this->row($db, 'outbox_deliveries', $id);
+    }
+
+    /**
+     * @return list<array<string, mixed>> the attempts of a delivery, in order
+     */
+    protected function attempts(Connection $db, string $delivery): array
+    {
+        $attempts = [];
+
+        foreach ($db->table('outbox_attempts')->where('delivery_id', $delivery)->orderBy('attempt_number')->get() as $row) {
+            $attempt = [];
+
+            foreach ((array) $row as $column => $value) {
+                $attempt[(string) $column] = $value;
+            }
+
+            $attempts[] = $attempt;
+        }
+
+        return $attempts;
+    }
+
+    protected function expireLease(Connection $db, string $delivery): void
+    {
+        $db->table('outbox_deliveries')->where('id', $delivery)->update(['lease_expires_at' => self::LONG_AGO]);
+    }
+
+    protected function makeDue(Connection $db, string $delivery): void
+    {
+        $db->table('outbox_deliveries')->where('id', $delivery)->update(['available_at' => self::LONG_AGO]);
     }
 
     /** A database timestamp, as seconds. */
