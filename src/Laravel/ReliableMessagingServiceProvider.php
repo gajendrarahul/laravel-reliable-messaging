@@ -100,9 +100,11 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\NullTenantDatabaseMan
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\SingleTenantResolver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\TenantScope;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Wakeup\NullWakeupNotifier;
+use Gajendrarahul\ReliableMessaging\Laravel\Console\DiscardDeadLettersCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\OutboxWorkCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\PruneCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\RecoverExpiredCommand;
+use Gajendrarahul\ReliableMessaging\Laravel\Console\RetryDeadLettersCommand;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Contracts\Foundation\Application;
@@ -153,6 +155,8 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             $this->commands([
                 OutboxWorkCommand::class,
                 RecoverExpiredCommand::class,
+                RetryDeadLettersCommand::class,
+                DiscardDeadLettersCommand::class,
                 PruneCommand::class,
             ]);
         }
