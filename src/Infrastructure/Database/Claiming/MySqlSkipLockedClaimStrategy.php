@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Infrastructure\Database\Claiming;
 
-use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimBatch;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimTarget;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\LeaseToken;
@@ -26,14 +25,15 @@ final class MySqlSkipLockedClaimStrategy extends SkipLockedClaimStrategy
         return $capabilities->driver === 'mysql';
     }
 
-    public function claim(TenantContext $tenant, ClaimTarget $target, ClaimRequest $request): ClaimBatch
+    protected function claimRows(TenantContext $tenant, ClaimTarget $target, ClaimRequest $request): array
     {
         $connection = $this->connection($tenant);
         $table = $this->table($connection, $target);
+        $leased = $this->leasedStatus($target);
         $lease = new LeaseToken($this->ids->uuid4());
-        [$filter, $filterBindings] = $this->tenantFilter($request->tenants, $request->excludeTenants);
+        [$filter, $filterBindings] = $this->tenantFilter($request->tenants, $request->excludeTenants, $target === ClaimTarget::Inbox ? $request->sources : null);
 
-        $rows = $this->transactions->run($tenant, function () use ($connection, $table, $lease, $request, $filter, $filterBindings): array {
+        $rows = $this->transactions->run($tenant, function () use ($connection, $table, $leased, $lease, $request, $filter, $filterBindings): array {
             $ids = array_map(
                 fn (mixed $row): string => $this->text((array) $row, 'id'),
                 $connection->select(
@@ -52,7 +52,7 @@ final class MySqlSkipLockedClaimStrategy extends SkipLockedClaimStrategy
 
             // The status condition cannot fail while the rows are locked; it guards against bugs.
             $connection->update(
-                "UPDATE {$table} SET status = 'in_flight', lease_token = ?, leased_by = ?,"
+                "UPDATE {$table} SET status = '{$leased}', lease_token = ?, leased_by = ?,"
                     .' lease_expires_at = UTC_TIMESTAMP(6) + INTERVAL ? SECOND,'
                     .' claimed_at = UTC_TIMESTAMP(6), attempt_started_at = NULL, updated_at = UTC_TIMESTAMP(6)'
                     ." WHERE id IN ({$in}) AND status = 'pending'",
@@ -66,6 +66,6 @@ final class MySqlSkipLockedClaimStrategy extends SkipLockedClaimStrategy
             );
         });
 
-        return new ClaimBatch($lease, $this->hydrate($rows));
+        return [$lease, array_values($rows)];
     }
 }

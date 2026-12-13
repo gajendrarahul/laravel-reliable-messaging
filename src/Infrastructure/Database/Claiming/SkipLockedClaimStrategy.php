@@ -6,8 +6,12 @@ namespace Gajendrarahul\ReliableMessaging\Infrastructure\Database\Claiming;
 
 use Gajendrarahul\ReliableMessaging\Contracts\MessageClaimStrategy;
 use Gajendrarahul\ReliableMessaging\Contracts\TransactionRunner;
+use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimBatch;
+use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimTarget;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\LeasedDelivery;
+use Gajendrarahul\ReliableMessaging\Domain\Inbox\InboxClaimBatch;
+use Gajendrarahul\ReliableMessaging\Domain\Inbox\LeasedInboxMessage;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\DeliveryId;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\EndpointId;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\IdGenerator;
@@ -39,7 +43,46 @@ abstract class SkipLockedClaimStrategy implements MessageClaimStrategy
 
     abstract public function supports(DatabaseCapabilities $capabilities): bool;
 
+    /**
+     * Leases due rows of the target's table in one transaction.
+     *
+     * @return array{LeaseToken, list<mixed>} the lease and the raw rows, oldest due first
+     */
+    abstract protected function claimRows(TenantContext $tenant, ClaimTarget $target, ClaimRequest $request): array;
+
+    public function claim(TenantContext $tenant, ClaimTarget $target, ClaimRequest $request): ClaimBatch
+    {
+        $this->requireTarget($target, ClaimTarget::Deliveries);
+        [$lease, $rows] = $this->claimRows($tenant, $target, $request);
+
+        return new ClaimBatch($lease, $this->hydrate($rows));
+    }
+
+    public function claimInbox(TenantContext $tenant, ClaimRequest $request): InboxClaimBatch
+    {
+        [$lease, $rows] = $this->claimRows($tenant, ClaimTarget::Inbox, $request);
+
+        return new InboxClaimBatch($lease, $this->hydrateInbox($rows));
+    }
+
     public function lockExpired(TenantContext $tenant, ClaimTarget $target, int $limit, ?array $tenants = null, array $excludeTenants = []): array
+    {
+        $this->requireTarget($target, ClaimTarget::Deliveries);
+
+        return $this->hydrate($this->selectExpired($tenant, $target, $limit, $tenants, $excludeTenants));
+    }
+
+    public function lockExpiredInbox(TenantContext $tenant, int $limit, ?array $tenants = null, array $excludeTenants = []): array
+    {
+        return $this->hydrateInbox($this->selectExpired($tenant, ClaimTarget::Inbox, $limit, $tenants, $excludeTenants));
+    }
+
+    /**
+     * @param  list<string>|null  $tenants
+     * @param  list<string>  $excludeTenants
+     * @return array<array-key, mixed>
+     */
+    private function selectExpired(TenantContext $tenant, ClaimTarget $target, int $limit, ?array $tenants, array $excludeTenants): array
     {
         $connection = $this->connection($tenant);
 
@@ -51,42 +94,58 @@ abstract class SkipLockedClaimStrategy implements MessageClaimStrategy
         $now = $this->dialects->for($connection)->dbNow();
         [$filter, $bindings] = $this->tenantFilter($tenants, $excludeTenants);
 
-        $rows = $connection->select(
-            "SELECT * FROM {$table} WHERE status = 'in_flight' AND lease_expires_at < {$now}{$filter}"
+        $leased = $this->leasedStatus($target);
+
+        return $connection->select(
+            "SELECT * FROM {$table} WHERE status = '{$leased}' AND lease_expires_at < {$now}{$filter}"
                 .' ORDER BY lease_expires_at LIMIT ? FOR UPDATE SKIP LOCKED',
             [...$bindings, $limit],
             false,
         );
-
-        return $this->hydrate($rows);
     }
 
     protected function table(Connection $connection, ClaimTarget $target): string
     {
-        if ($target !== ClaimTarget::Deliveries) {
-            throw new \LogicException('Inbox claiming is not built yet.');
-        }
+        return $connection->getTablePrefix().match ($target) {
+            ClaimTarget::Deliveries => $this->tables->deliveries(),
+            ClaimTarget::Inbox => $this->tables->inboxMessages(),
+        };
+    }
 
-        return $connection->getTablePrefix().$this->tables->deliveries();
+    /** What a claimed row's status is: a delivery is in flight, an inbox row is processing. */
+    protected function leasedStatus(ClaimTarget $target): string
+    {
+        return match ($target) {
+            ClaimTarget::Deliveries => 'in_flight',
+            ClaimTarget::Inbox => 'processing',
+        };
+    }
+
+    private function requireTarget(ClaimTarget $given, ClaimTarget $expected): void
+    {
+        if ($given !== $expected) {
+            throw new \LogicException('Use claimInbox() and lockExpiredInbox() for inbox rows.');
+        }
     }
 
     /**
      * @param  list<string>|null  $tenants
      * @param  list<string>  $excludeTenants
+     * @param  list<string>|null  $sources  inbox only
      * @return array{string, list<string>} an SQL fragment starting with " AND", and its bindings
      */
-    protected function tenantFilter(?array $tenants, array $excludeTenants): array
+    protected function tenantFilter(?array $tenants, array $excludeTenants, ?array $sources = null): array
     {
         $sql = '';
         $bindings = [];
 
-        foreach (['IN' => $tenants ?? [], 'NOT IN' => $excludeTenants] as $operator => $ids) {
-            if ($ids === []) {
+        foreach ([['tenant_id', 'IN', $tenants ?? []], ['tenant_id', 'NOT IN', $excludeTenants], ['source', 'IN', $sources ?? []]] as [$column, $operator, $values]) {
+            if ($values === []) {
                 continue;
             }
 
-            $sql .= " AND tenant_id {$operator} (".$this->placeholders(count($ids)).')';
-            $bindings = [...$bindings, ...$ids];
+            $sql .= " AND {$column} {$operator} (".$this->placeholders(count($values)).')';
+            $bindings = [...$bindings, ...$values];
         }
 
         return [$sql, $bindings];
@@ -117,6 +176,29 @@ abstract class SkipLockedClaimStrategy implements MessageClaimStrategy
                 maxAttempts: $this->integer($row, 'max_attempts'),
                 attemptStarted: $this->nullableText($row, 'attempt_started_at') !== null,
                 endpointConfigVersion: $this->integer($row, 'endpoint_config_version'),
+            );
+        }, $rows));
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $rows
+     * @return list<LeasedInboxMessage>
+     */
+    protected function hydrateInbox(array $rows): array
+    {
+        return array_values(array_map(function (mixed $row): LeasedInboxMessage {
+            $row = (array) $row;
+
+            return new LeasedInboxMessage(
+                id: $this->text($row, 'id'),
+                tenantId: $this->text($row, 'tenant_id'),
+                source: $this->text($row, 'source'),
+                eventType: $this->nullableText($row, 'event_type'),
+                lease: new LeaseToken($this->text($row, 'lease_token')),
+                leasedBy: $this->nullableText($row, 'leased_by') ?? '',
+                attemptCount: $this->integer($row, 'attempt_count'),
+                maxAttempts: $this->integer($row, 'max_attempts'),
+                attemptStarted: $this->nullableText($row, 'attempt_started_at') !== null,
             );
         }, $rows));
     }

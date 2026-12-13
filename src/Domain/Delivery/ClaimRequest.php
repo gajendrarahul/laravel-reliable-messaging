@@ -11,6 +11,7 @@ final readonly class ClaimRequest
     /**
      * @param  list<string>|null  $tenants  claim only these tenants; null means every tenant
      * @param  list<string>  $excludeTenants
+     * @param  list<string>|null  $sources
      */
     public function __construct(
         public int $batchSize,
@@ -18,6 +19,8 @@ final readonly class ClaimRequest
         public string $workerId,
         public ?array $tenants = null,
         public array $excludeTenants = [],
+        /** Inbox only: claim only these sources; null means every source. */
+        public ?array $sources = null,
     ) {
         if ($batchSize < 1 || $batchSize > self::MAX_BATCH) {
             throw new \InvalidArgumentException('A batch size must be between 1 and '.self::MAX_BATCH.'.');
@@ -32,6 +35,10 @@ final readonly class ClaimRequest
         }
 
         // An empty list would silently mean "no filter" in SQL.
+        if ($sources === []) {
+            throw new \InvalidArgumentException('A source filter must name at least one source, or be null.');
+        }
+
         if ($tenants === []) {
             throw new \InvalidArgumentException('A tenant filter must name at least one tenant, or be null.');
         }

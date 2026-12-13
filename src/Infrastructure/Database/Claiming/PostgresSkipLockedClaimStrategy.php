@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Infrastructure\Database\Claiming;
 
-use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimBatch;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimTarget;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\LeaseToken;
@@ -12,7 +11,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Capabilities\DatabaseCapabilities;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\ReadsRows;
 
-/** docs/database/postgresql-strategy.md, "Claim (deliveries)". */
+/** docs/database/postgresql-strategy.md, "Claim (deliveries)". The inbox claim is the same statement on its own table. */
 final class PostgresSkipLockedClaimStrategy extends SkipLockedClaimStrategy
 {
     use ReadsRows;
@@ -22,12 +21,13 @@ final class PostgresSkipLockedClaimStrategy extends SkipLockedClaimStrategy
         return $capabilities->driver === 'pgsql';
     }
 
-    public function claim(TenantContext $tenant, ClaimTarget $target, ClaimRequest $request): ClaimBatch
+    protected function claimRows(TenantContext $tenant, ClaimTarget $target, ClaimRequest $request): array
     {
         $connection = $this->connection($tenant);
         $table = $this->table($connection, $target);
+        $leased = $this->leasedStatus($target);
         $lease = new LeaseToken($this->ids->uuid4());
-        [$filter, $filterBindings] = $this->tenantFilter($request->tenants, $request->excludeTenants);
+        [$filter, $filterBindings] = $this->tenantFilter($request->tenants, $request->excludeTenants, $target === ClaimTarget::Inbox ? $request->sources : null);
 
         $sql = <<<SQL
             WITH candidate AS (
@@ -40,7 +40,7 @@ final class PostgresSkipLockedClaimStrategy extends SkipLockedClaimStrategy
                 FOR UPDATE SKIP LOCKED
             )
             UPDATE {$table} d
-            SET status = 'in_flight',
+            SET status = '{$leased}',
                 lease_token = ?,
                 lease_expires_at = now() + make_interval(secs => ?),
                 leased_by = ?,
@@ -63,6 +63,6 @@ final class PostgresSkipLockedClaimStrategy extends SkipLockedClaimStrategy
         // RETURNING promises no order.
         usort($rows, fn (mixed $a, mixed $b): int => $this->time((array) $a, 'available_at') <=> $this->time((array) $b, 'available_at'));
 
-        return new ClaimBatch($lease, $this->hydrate($rows));
+        return [$lease, $rows];
     }
 }

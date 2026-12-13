@@ -42,6 +42,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\EventPublisher;
 use Gajendrarahul\ReliableMessaging\Contracts\HostTransaction;
 use Gajendrarahul\ReliableMessaging\Contracts\InboundSecretProvider;
 use Gajendrarahul\ReliableMessaging\Contracts\InboundSignatureVerifier;
+use Gajendrarahul\ReliableMessaging\Contracts\InboxRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageSerializer;
 use Gajendrarahul\ReliableMessaging\Contracts\OutboxRecorder;
@@ -87,6 +88,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbAttem
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbAuditLog;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbDeliveryRepository;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbEndpointRepository;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbInboxRepository;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbMessageRepository;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Http\HttpTransportDriver;
@@ -312,6 +314,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
         $this->app->bind(EndpointRepository::class, DbEndpointRepository::class);
         $this->app->bind(AuditLog::class, DbAuditLog::class);
         $this->app->bind(DeliveryRepository::class, DbDeliveryRepository::class);
+        $this->app->bind(InboxRepository::class, DbInboxRepository::class);
         $this->app->bind(HostTransaction::class, static fn (Application $app): HostTransaction => new DbHostTransaction(
             $app->make(DatabaseManager::class),
             static fn (): DatabaseTransactionsManager => $app->make('db.transactions'),
