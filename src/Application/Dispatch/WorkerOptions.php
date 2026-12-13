@@ -16,6 +16,7 @@ final readonly class WorkerOptions
      * @param  list<string>  $tenants  serve only these; empty means all
      * @param  list<string>  $excludeTenants
      * @param  int  $dbRetryLimit  reconnect attempts before giving up; 0 means keep trying
+     * @param  list<string>  $sources  inbox only: serve only these sources; empty means all
      *
      * @throws \InvalidArgumentException
      */
@@ -35,6 +36,7 @@ final readonly class WorkerOptions
         public int $shard = 0,
         public int $shardCount = 1,
         public int $dbRetryLimit = 0,
+        public array $sources = [],
     ) {
         self::require($batch >= 1 && $batch <= ClaimRequest::MAX_BATCH, 'batch must be between 1 and '.ClaimRequest::MAX_BATCH);
         self::require($sleepMinMs >= 1, 'sleep-min must be at least 1 millisecond');

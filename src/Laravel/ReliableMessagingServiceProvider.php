@@ -9,6 +9,11 @@ use Gajendrarahul\ReliableMessaging\Application\Dispatch\LeaseRecovery;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\OutboxWorker;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\RecoveryRunner;
 use Gajendrarahul\ReliableMessaging\Application\Endpoints\EndpointManager;
+use Gajendrarahul\ReliableMessaging\Application\Inbox\InboxLeaseRecovery;
+use Gajendrarahul\ReliableMessaging\Application\Inbox\InboxProcessorRunner;
+use Gajendrarahul\ReliableMessaging\Application\Inbox\InboxWorker;
+use Gajendrarahul\ReliableMessaging\Application\Inbox\ProcessorOutcomeClassifier;
+use Gajendrarahul\ReliableMessaging\Application\Inbox\ProcessorRegistry;
 use Gajendrarahul\ReliableMessaging\Application\Operations\DatabaseScopes;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\AttemptCompletion;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryPipeline;
@@ -33,6 +38,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\AttemptRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\AuditLog;
 use Gajendrarahul\ReliableMessaging\Contracts\CircuitBreaker;
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
+use Gajendrarahul\ReliableMessaging\Contracts\DeadlockDetector;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryPlanner;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\DestinationGuard;
@@ -80,6 +86,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Claiming\DbClaimStra
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Claiming\MySqlSkipLockedClaimStrategy;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Claiming\PostgresSkipLockedClaimStrategy;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\CurrentDatabaseName;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbDeadlockDetector;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbHostTransaction;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbTransactionRunner;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbWorkerDatabase;
@@ -146,6 +153,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
         $this->registerSecurity();
         $this->registerRecording();
         $this->registerDispatch();
+        $this->registerInbox();
         $this->app->scoped(MessagingManager::class);
     }
 
@@ -387,6 +395,77 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 new PayloadPolicy($settings->maxPayloadBytes),
                 $settings->producer ?? self::defaultProducer($app),
                 $settings->maxMetadataBytes,
+            );
+        });
+    }
+
+    /** What workers need. */
+    private function registerInbox(): void
+    {
+        $this->app->bind(DeadlockDetector::class, DbDeadlockDetector::class);
+        $this->app->bind(ProcessorRegistry::class, static fn (Application $app): ProcessorRegistry => new ProcessorRegistry(
+            $app->make(Settings::class)->inboxProcessors,
+            // A fresh instance for every message.
+            static fn (string $class): object => $app->make($class),
+        ));
+        $this->app->bind(ProcessorOutcomeClassifier::class, static fn (Application $app): ProcessorOutcomeClassifier => new ProcessorOutcomeClassifier(
+            $app->make(DeadlockDetector::class),
+            new Redactor,
+        ));
+        $this->app->bind(InboxWorker::class, static function (Application $app): InboxWorker {
+            $settings = $app->make(Settings::class);
+
+            return new InboxWorker(
+                $settings->tenancyMode,
+                self::connectionName($app, $settings),
+                $app->make(ClaimStrategyFactory::class),
+                // Its own session settings: processors run on this connection and inherit the lock wait.
+                new DbWorkerDatabase(
+                    $app->make(DatabaseManager::class),
+                    $app->make(DbClaimStrategyFactory::class),
+                    $settings->inboxMysqlLockWaitTimeout,
+                ),
+                $app->make(TenantActivation::class),
+                $app->make(TenantConnectionResolver::class),
+                $app->make(TenantDatabaseManager::class),
+                $app->make(InboxLeaseRecovery::class),
+                $app->make(InboxProcessorRunner::class),
+                $app->make(InboxRepository::class),
+                $app->make(EventPublisher::class),
+                $app->make(Clock::class),
+                $app->make(LoggerInterface::class),
+                $settings->inboxLeaseSeconds,
+                $settings->recoveryBatch,
+                $settings->failedTenantBackoffSeconds,
+                $settings->maxConsecutiveInternalErrors,
+            );
+        });
+        $this->app->bind(InboxLeaseRecovery::class, static fn (Application $app): InboxLeaseRecovery => new InboxLeaseRecovery(
+            $app->make(TransactionRunner::class),
+            $app->make(ClaimStrategyFactory::class),
+            $app->make(InboxRepository::class),
+            $app->make(AuditLog::class),
+            new BoundedRetryPolicy($app->make(RetryPolicy::class)),
+            $app->make(Clock::class),
+            $app->make(LoggerInterface::class),
+            $app->make(Settings::class)->recoveryBatch,
+        ));
+        $this->app->bind(InboxProcessorRunner::class, static function (Application $app): InboxProcessorRunner {
+            $settings = $app->make(Settings::class);
+
+            return new InboxProcessorRunner(
+                $app->make(TransactionRunner::class),
+                $app->make(InboxRepository::class),
+                $app->make(ProcessorRegistry::class),
+                $app->make(ProcessorOutcomeClassifier::class),
+                new BoundedRetryPolicy($app->make(RetryPolicy::class)),
+                $app->make(HostTransaction::class),
+                $app->make(WorkerDatabase::class),
+                $app->make(MessageContextStack::class),
+                $app->make(Clock::class),
+                $app->make(LoggerInterface::class),
+                $settings->unhandledEventPolicy,
+                $settings->inboxLeaseSeconds,
             );
         });
     }

@@ -25,6 +25,20 @@ final class DbHostTransaction implements HostTransaction
         return $this->connection($connection)->transactionLevel() > 0;
     }
 
+    public function level(string $connection): int
+    {
+        return $this->connection($connection)->transactionLevel();
+    }
+
+    public function rollBackAll(string $connection): void
+    {
+        $db = $this->connection($connection);
+
+        if ($db->transactionLevel() > 0) {
+            $db->rollBack(0);
+        }
+    }
+
     /**
      * Connection::afterCommit() is not used: it attaches the callback to the
      * most recently opened transaction on ANY connection, so it could run
