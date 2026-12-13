@@ -1,6 +1,6 @@
 # Phase 8 Report: the inbox
 
-Date: 2026-12-13. Approved by the maintainer and committed as seven commits (five features, one test, one docs; not yet pushed). Each passed pint, PHPStan, deptrac and PHPUnit (`pgsql18`, `mysql84`) on its own.
+Date: 2026-12-13. Approved by the maintainer and committed as seven commits (five features, one test, one docs; pushed, CI passed on `0efeb79`). Each passed pint, PHPStan, deptrac and PHPUnit (`pgsql18`, `mysql84`) on its own.
 
 ## Completed functionality
 
@@ -47,7 +47,7 @@ None. The inbox tables came with the Phase 1 migrations.
 |---|---|
 | `composer ci` (PHP 8.4.20, `pgsql18`, `mysql84`, toxiproxy and Redis running) | pint, PHPStan level 9, deptrac (0 violations): clean. PHPUnit: **OK (2074 tests, 62884 assertions)**, none skipped. It was 1775 at the end of Phase 7 and 1856 before this session's slice. |
 | PHP 8.3.37 (Docker, fresh `composer update --prefer-stable`, same databases) | 2074 tests, 62903 assertions, **2 failures**: the known `TimeoutTest::test_a_connection_that_never_completes_ends_at_the_connect_timeout` (libcurl, listed in `status.md`; unrelated to this phase). Everything else passes. |
-| Not run | PHP 8.5, `pgsql15` and `mysql9`. CI runs them after the push. |
+| Not run locally | PHP 8.5, `pgsql15` and `mysql9`. After the push, CI passed on PHP 8.3 and 8.5 with `pgsql18` and `mysql84`; that run had no `pgsql15` or `mysql9` jobs. |
 
 New test classes: unit `SourceDefinitionValidationTest`, `IdempotencyKeyDerivationTest`, `EventTypeExtractionTest`, `ConfigValidatorInboxTest`, `ProcessorRegistryTest`, `ProcessorOutcomeClassifierTest`; integration `InboxIngestRepositoryTest`, `InboxClaimTest`, `InboxRepositoryTest`, `InboxProcessingTransactionTest`, `InboxStaleLeaseTest`, `InboxIngestTest`, `InboxWorkerTest`, `InboxCommandsTest`, `InboundTenantSpoofTest`, `InboxFailpointTest`, `ProcessorOutboxChainingTest`, and four boot tests in `InboundSecretProviderTest`; `Concurrency/InboxDedupConcurrencyTest`, `Concurrency/InboxLiveSlowProcessorTest`; `Failure/InboxCrashTest`; `Security/InboundCanarySecretTest`.
 

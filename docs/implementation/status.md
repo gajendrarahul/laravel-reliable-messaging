@@ -1,6 +1,6 @@
 # Where the work stands
 
-Last updated: 2026-12-13 (Phase 8 approved and committed as seven commits, not yet pushed).
+Last updated: 2026-12-13 (Phase 8 approved, pushed, CI passed).
 
 ## Done
 
@@ -14,13 +14,13 @@ Last updated: 2026-12-13 (Phase 8 approved and committed as seven commits, not y
 | 5: HTTP transport | approved, pushed, CI passed | [phase-05](reports/phase-05-report.md) |
 | 6: Retries and dead letters | approved, pushed, CI passed | [phase-06](reports/phase-06-report.md) |
 | 7: Security | approved, pushed, CI passed | [phase-07](reports/phase-07-report.md) |
-| 8: Inbox | approved, committed (7 commits), not pushed | [phase-08](reports/phase-08-report.md) |
+| 8: Inbox | approved, pushed, CI passed | [phase-08](reports/phase-08-report.md) |
 
-## Next: push Phase 8, then Phase 9
+## Next: Phase 9, after the maintainer approves it
 
-Phase 7 is pushed and CI passed on `cd45948`. **Phase 8 (inbox) is approved and committed as seven commits on top of it, not pushed.** Each commit passed pint, PHPStan level 9, deptrac and the whole suite on `pgsql18` and `mysql84` on its own (1860, 1926, 2006, 2052, 2068 and 2074 tests; the last is also the final state). PHP 8.3 was run on the final state only: the two known `TimeoutTest` failures, nothing else (see the [report](reports/phase-08-report.md)).
+Phase 7 is pushed and CI passed on `cd45948`. **Phase 8 (inbox) is approved and pushed as seven commits on top of it (`0efeb79`), and CI passed.** Each commit passed pint, PHPStan level 9, deptrac and the whole suite on `pgsql18` and `mysql84` on its own (1860, 1926, 2006, 2052, 2068 and 2074 tests; the last is also the final state). PHP 8.3 was run on the final state only: the two known `TimeoutTest` failures, nothing else (see the [report](reports/phase-08-report.md)).
 
-After the push, check CI (it also runs PHP 8.5, `pgsql15` and `mysql9`). Then wait for the maintainer before starting Phase 9.
+CI on `0efeb79` passed: static analysis on PHP 8.3, and the test jobs on PHP 8.3 and 8.5, Laravel 12 and 13, `pgsql18` and `mysql84`. That run had no `pgsql15` or `mysql9` jobs, and the Domain mutation job did not run, so those are still untested. The `TimeoutTest` failure seen locally on PHP 8.3 did not happen in CI. Wait for the maintainer before starting Phase 9.
 
 Not done in Phase 8, on purpose: `InboundRequestFactoryTest` as a separate unit test (the factory is used by every HTTP test and by the canary test), and the security health checks (P10). Recorded decisions: OD-21, I-66 to I-70.
 
