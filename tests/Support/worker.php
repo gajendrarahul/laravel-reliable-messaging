@@ -18,6 +18,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Gajendrarahul\ReliableMessaging\Laravel\MessagingManager;
 use Gajendrarahul\ReliableMessaging\Laravel\ReliableMessagingServiceProvider;
 use Gajendrarahul\ReliableMessaging\Tests\Support\DispatchRoles;
+use Gajendrarahul\ReliableMessaging\Tests\Support\InboxRoles;
 use Gajendrarahul\ReliableMessaging\Tests\Support\SampleEvent;
 use Gajendrarahul\ReliableMessaging\Tests\Support\TestServers;
 use Illuminate\Config\Repository;
@@ -58,6 +59,7 @@ try {
 
     $options = json_decode($subject, true);
     $dispatch = new DispatchRoles($app, $database, $directory, is_array($options) ? $options : []);
+    $inbox = new InboxRoles($app, $directory, is_array($options) ? $options : []);
 
     $result = match ($role) {
         'claim-loop' => $dispatch->claimLoop(),
@@ -67,6 +69,9 @@ try {
         'recover-loop' => $dispatch->recoverLoop(),
         'replay' => $dispatch->replay(),
         'prune' => $dispatch->prune(),
+        'inbox-work' => $inbox->work(),
+        'inbox-recover' => $inbox->recover(),
+        'inbox-ingest' => $inbox->ingest(),
         'record-loop' => (static function () use ($app): array {
             $messaging = $app->make(MessagingManager::class);
 
