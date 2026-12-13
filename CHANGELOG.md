@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - During a secret rotation's overlap every delivery carries two signatures, and the attempt records the secret version.
 - `StandardWebhooksVerifier`, the `InboundSignatureVerifier` and `InboundSecretProvider` contracts, and `InboundSecret`, for the inbox of a later phase.
 - The redactor also removes credentials written as `token=...`, `password: ...` or in a URL's user info, and the key bytes of a secret.
+- Phase 8: the inbox. A route receives signed webhooks (`POST /{prefix}[/{tenant}]/{source}`), verifies them, stores each one once by idempotency key and answers 202 only after the commit. `inbox:work` runs your `InboxProcessor` classes inside one transaction with the "processed" mark, so a crash leaves nothing half done. Failed messages retry, then dead-letter; `inbox:retry-dead-letters`, `inbox:discard-dead-letters`, `inbox:prune` and `outbox:recover-expired --target=inbox` manage them. `InboxRequestFactory` signs requests in tests. Events: `InboxMessageReceived`, `InboxDuplicateReceived`, `InboxRequestRejected`, `InboxMessageProcessed`, `InboxMessageSkipped`, `InboxProcessingFailed`, `InboxMessageDeadLettered`, `InboxMessageReplayed`.
 
 ### Removed
 

@@ -46,7 +46,7 @@ These are specifications only. Commands are implemented in the phases noted.
 **Failure behavior:** a capability failure at start exits 3. Configuration invalid (including an unreadable `http.ca_bundle`), bad options, or a PHP without the curl extension exits 2. More than `delivery.max_consecutive_internal_errors` internal errors in a row exits 1. Lost database connection: retry the connection with backoff (1, 2, 4 … 30 s) while logging ERROR, and exit 1 after `--db-retry-limit` (default 0 = forever). A per-tenant failure in separate mode skips the tenant with backoff.
 **Operational safety:** safe to run any number of instances. SIGTERM finishes the current attempt and releases unstarted items. Recommended supervisor `stopwaitsecs` ≥ `timeout + connect_timeout + 10` (30 s with the defaults).
 
-## inbox:work (P8)
+## inbox:work (P8, done)
 
 The same options and semantics as `outbox:work`, applied to `inbox_messages` and processors. Additional option: `--source=` (repeatable), which filters by source and adds `AND source IN (…)` to the claim. With the default indexes this filter is applied inside the range scan. Expected `-v` line: `processed|retry|dead|skipped|stale m=<id8> s=<source> t=<event_type> a=<n> <ms>ms`.
 **Safety:** SIGTERM waits for the running processor (bounded by `inbox.lease_seconds`), then exits.
@@ -56,7 +56,7 @@ The same options and semantics as `outbox:work`, applied to `inbox_messages` and
 **Purpose:** run lease recovery once (and the settle sweep) for outbox and/or inbox.
 Options: `--target=outbox|inbox|all` (default all), `--limit=` (default 1000 rows per tenant), `--dry-run`, tenant options.
 **Output:** a table of tenant, target, released (unstarted), abandoned→retry, abandoned→dead, settled.
-Also `--actor=` (default `cli:<OS user>`, written to the audit log) and `--json`. `--target=inbox` is not available until P8.
+Also `--actor=` (default `cli:<OS user>`, written to the audit log) and `--json`.  With `--target=all` it recovers both and prints one table; `--json` has `tenants` (summed), `targets` and `failed`.
 **Exit:** 0. 2 on bad options. 3 when the capability check fails. 1 on a database error, or when a tenant could not be recovered.
 **Safety:** idempotent and concurrency-safe (SKIP LOCKED). Recommended schedule: every minute with `->withoutOverlapping()`. Overlap protection is not needed for correctness.
 
@@ -91,11 +91,11 @@ Options: `--delivered-days=` (default `retention.delivered_days` = 7), `--includ
 **Exit:** 0 (including when `--max-runtime` stops it early, with a note). 2 on bad options, such as `--include-dead-letters` without `--dead-letter-days` or the reverse. 3 when the capability check fails. 1 on error.
 **Safety:** never touches `pending`/`in_flight` rows. Short chunk transactions limit lock time and replication lag.
 
-## inbox:retry-dead-letters (P8)
+## inbox:retry-dead-letters (P8, done)
 
 The same as the outbox version, with filters `--source=`, `--event-type=`, `--failure-code=`, `--since=`, `--until=`, `ids*`.
 
-## inbox:discard-dead-letters (P8, additional) · inbox:prune (P8, additional)
+## inbox:discard-dead-letters · inbox:prune (P8, done; additional)
 
 `inbox:prune`: `--processed-days=` (default `retention.inbox_processed_days` = 30). Deletes `processed`/`skipped` rows and their attempts. **Warning, printed every run:** after pruning, a re-sent duplicate with the same idempotency key is accepted and processed again. Retention must exceed the sender's retry horizon.
 

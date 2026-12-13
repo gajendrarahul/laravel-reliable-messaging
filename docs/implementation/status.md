@@ -1,6 +1,6 @@
 # Where the work stands
 
-Last updated: 2026-12-13.
+Last updated: 2026-12-13 (Phase 8 approved and committed as seven commits, not yet pushed).
 
 ## Done
 
@@ -13,13 +13,16 @@ Last updated: 2026-12-13.
 | 4: Dispatcher and concurrency | approved, pushed | [phase-04](reports/phase-04-report.md) |
 | 5: HTTP transport | approved, pushed, CI passed | [phase-05](reports/phase-05-report.md) |
 | 6: Retries and dead letters | approved, pushed, CI passed | [phase-06](reports/phase-06-report.md) |
-| 7: Security | approved, committed in eight commits, **not pushed** | [phase-07](reports/phase-07-report.md) |
+| 7: Security | approved, pushed, CI passed | [phase-07](reports/phase-07-report.md) |
+| 8: Inbox | approved, committed (7 commits), not pushed | [phase-08](reports/phase-08-report.md) |
 
-## Next: push Phase 7, then Phase 8 (inbox)
+## Next: push Phase 8, then Phase 9
 
-Phase 7 is approved and committed as eight commits (address policies, SSRF guard, save-time check, dual signatures, redactor, inbound verifier, canary test, docs). They are **not pushed**. Each code commit passed pint, PHPStan, deptrac and PHPUnit (the last one 1782 tests on `pgsql18` and `mysql84`, PHP 8.4) on its own. The whole suite also passes on PHP 8.5 with all four databases. On PHP 8.3 (Docker, fresh `composer update`) the only failures are the two `TimeoutTest` cases of the libcurl issue below.
+Phase 7 is pushed and CI passed on `cd45948`. **Phase 8 (inbox) is approved and committed as seven commits on top of it, not pushed.** Each commit passed pint, PHPStan level 9, deptrac and the whole suite on `pgsql18` and `mysql84` on its own (1860, 1926, 2006, 2052, 2068 and 2074 tests; the last is also the final state). PHP 8.3 was run on the final state only: the two known `TimeoutTest` failures, nothing else (see the [report](reports/phase-08-report.md)).
 
-Push when asked, then check `gh run list --branch main` (PHP 8.3 and the other two databases run there). Phase 8 uses `InboundSignatureVerifier` and `InboundSecretProvider` and must extend `CanarySecretTest` to the inbound flow.
+After the push, check CI (it also runs PHP 8.5, `pgsql15` and `mysql9`). Then wait for the maintainer before starting Phase 9.
+
+Not done in Phase 8, on purpose: `InboundRequestFactoryTest` as a separate unit test (the factory is used by every HTTP test and by the canary test), and the security health checks (P10). Recorded decisions: OD-21, I-66 to I-70.
 
 The package no longer has an interim guard. What remains before a release: the security health checks (P10), then the later phases.
 
