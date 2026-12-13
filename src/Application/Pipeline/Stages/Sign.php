@@ -14,8 +14,9 @@ use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\SecretDecryptionFail
 use Gajendrarahul\ReliableMessaging\Domain\Transport\FailureCode;
 
 /**
- * Signs with the endpoint's current secret, decrypted for this attempt only.
- * A secret that cannot be read means nothing is sent: there is no unsigned mode.
+ * Signs with the endpoint's current secret, and with the previous one while a
+ * rotation's overlap lasts, decrypted for this attempt only. A secret that cannot
+ * be read means nothing is sent: there is no unsigned mode.
  */
 final class Sign implements Stage
 {
@@ -32,15 +33,21 @@ final class Sign implements Stage
         $state->secretVersion = $stored->version;
 
         try {
-            $secret = $this->cipher->decrypt($stored->ciphertext);
-            $signature = $this->signer->sign($state->message()->id->value, $state->timestamp(), $state->body(), [$secret]);
+            // The current one first: receivers that read only one signature read that one.
+            $secrets = [$this->cipher->decrypt($stored->ciphertext)];
+
+            if ($stored->previousCiphertext !== null) {
+                $secrets[] = $this->cipher->decrypt($stored->previousCiphertext);
+            }
+
+            $signature = $this->signer->sign($state->message()->id->value, $state->timestamp(), $state->body(), $secrets);
         } catch (SecretDecryptionFailed|InvalidSecret) {
             $state->refusal = FailureCode::SecretDecryptFailed;
 
             return null;
         }
 
-        $state->secrets = [$secret];
+        $state->secrets = $secrets;
         $state->headers = [...$state->headers, ...$signature->headers];
 
         return null;

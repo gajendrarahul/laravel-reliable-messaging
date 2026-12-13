@@ -47,8 +47,13 @@ final class DbEndpointRepository implements EndpointRepository
 
     public function signingSecret(TenantContext $tenant, EndpointId $id): ?StoredSecret
     {
-        // One read, so the version always belongs to the secret returned with it.
-        $row = $this->query($tenant)->where('id', $id->value)->first(['secret_encrypted', 'secret_version']);
+        $now = $this->dialects->for($this->connection($tenant))->dbNow();
+
+        // One read, so the versions and both secrets belong together. Whether the
+        // overlap has ended is decided by the database clock, like every deadline.
+        $row = $this->query($tenant)->where('id', $id->value)->selectRaw(
+            "secret_encrypted, secret_version, CASE WHEN previous_secret_expires_at > {$now} THEN previous_secret_encrypted END AS previous_secret",
+        )->first();
 
         if ($row === null) {
             return null;
@@ -57,12 +62,13 @@ final class DbEndpointRepository implements EndpointRepository
         $values = (array) $row;
         $ciphertext = $values['secret_encrypted'] ?? null;
         $version = $values['secret_version'] ?? null;
+        $previous = $values['previous_secret'] ?? null;
 
-        if (! is_string($ciphertext) || ! is_numeric($version)) {
+        if (! is_string($ciphertext) || ! is_numeric($version) || ($previous !== null && ! is_string($previous))) {
             throw new \LogicException('The endpoint row has no readable secret.');
         }
 
-        return new StoredSecret($ciphertext, (int) $version);
+        return new StoredSecret($ciphertext, (int) $version, $previous);
     }
 
     public function find(TenantContext $tenant, EndpointId $id): ?EndpointView
