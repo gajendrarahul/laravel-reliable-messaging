@@ -59,8 +59,8 @@ use Gajendrarahul\ReliableMessaging\Contracts\WorkerDatabase;
 use Gajendrarahul\ReliableMessaging\Domain\Endpoint\EndpointPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageContextStack;
 use Gajendrarahul\ReliableMessaging\Domain\Message\PayloadPolicy;
-use Gajendrarahul\ReliableMessaging\Domain\Security\BasicRedactor;
 use Gajendrarahul\ReliableMessaging\Domain\Security\IpRangePolicy;
+use Gajendrarahul\ReliableMessaging\Domain\Security\Redactor;
 use Gajendrarahul\ReliableMessaging\Domain\Security\UrlPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Clock;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\IdGenerator;
@@ -418,7 +418,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 new Classify(
                     new ResponseClassifier($settings->retryStatusOverrides),
                     new RetryAfterParser,
-                    new BasicRedactor,
+                    new Redactor,
                     $app->make(Clock::class),
                     $logger,
                     $settings->httpExcerptBytes,

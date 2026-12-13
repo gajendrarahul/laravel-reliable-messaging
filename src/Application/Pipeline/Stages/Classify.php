@@ -6,7 +6,7 @@ namespace Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages;
 
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryReport;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryState;
-use Gajendrarahul\ReliableMessaging\Domain\Security\BasicRedactor;
+use Gajendrarahul\ReliableMessaging\Domain\Security\Redactor;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Clock;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\FailureCode;
@@ -25,7 +25,7 @@ final class Classify implements Stage
     public function __construct(
         private readonly ResponseClassifier $classifier,
         private readonly RetryAfterParser $retryAfter,
-        private readonly BasicRedactor $redactor,
+        private readonly Redactor $redactor,
         private readonly Clock $clock,
         private readonly LoggerInterface $logger,
         private readonly int $excerptBytes,
