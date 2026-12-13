@@ -1,0 +1,77 @@
+{
+  "source": "https://github.com/standard-webhooks/standard-webhooks/blob/d897a9ffdcbb694d8b7fcfbbe18aba43fe0dbddf/spec/standard-webhooks.md",
+  "also_read": [
+    "https://github.com/standard-webhooks/standard-webhooks/blob/d897a9ffdcbb694d8b7fcfbbe18aba43fe0dbddf/libraries/php/tests/TestPayload.php",
+    "https://github.com/standard-webhooks/standard-webhooks/blob/d897a9ffdcbb694d8b7fcfbbe18aba43fe0dbddf/libraries/python/tests/test_webhooks.py"
+  ],
+  "commit": "d897a9ffdcbb694d8b7fcfbbe18aba43fe0dbddf",
+  "commit_date": "2026-12-04",
+  "retrieved": "2026-12-12",
+  "note": "The specification publishes no fixed secret and signature pair: its example shows the signed string for message msg_2KWPBgLlAfxdpx2AI54pPJ85f4W at 1674087231 and a signature without the secret, and the reference libraries compute signatures from a secret at run time. These vectors therefore take their inputs (the secret MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw, the ids, the timestamp and the bodies) from the specification and from the reference libraries' own tests, and the signatures were computed from the formula of the specification, base64(HMAC-SHA256(base64_decode(secret), id.timestamp.body)), by two independent implementations (Python hmac, PHP hash_hmac) that agree. The reference library itself was not run. Signature of the spec example in the specification text: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4= (its secret is not published, so it is not a vector here).",
+  "vectors": [
+    {
+      "name": "reference tests: default message",
+      "secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+      "id": "msg_p5jXN8AQM9LWM0D4loKWxJek",
+      "timestamp": 1674087231,
+      "body": "{\"test\": 2432232315}",
+      "signature": "v1,xjYDzFQh1ijaluj+rbMDgg/PaW1rfdj9mNmJH0dbxvU="
+    },
+    {
+      "name": "spec example: minified body",
+      "secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+      "id": "msg_2KWPBgLlAfxdpx2AI54pPJ85f4W",
+      "timestamp": 1674087231,
+      "body": "{\"type\":\"contact.created\",\"timestamp\":\"2022-11-03T20:26:10.344522Z\",\"data\":{\"id\":\"1f81eb52-5198-4599-803e-771906343485\"}}",
+      "signature": "v1,ARw42xaAApl/nxRo+iPGYwSaMQaOwMo2eyH5JBRA+bQ="
+    },
+    {
+      "name": "spec example: pretty printed body",
+      "secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+      "id": "msg_2KWPBgLlAfxdpx2AI54pPJ85f4W",
+      "timestamp": 1674087231,
+      "body": "{\n  \"type\": \"contact.created\",\n  \"timestamp\": \"2022-11-03T20:26:10.344522Z\",\n  \"data\": {\n    \"id\": \"1f81eb52-5198-4599-803e-771906343485\"\n  }\n}",
+      "signature": "v1,4HuEea/oaF3+OtFX8BvqJIZzpuCJaLMrICSrGHc6fhg="
+    },
+    {
+      "name": "empty body",
+      "secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+      "id": "msg_empty",
+      "timestamp": 1700000000,
+      "body": "",
+      "signature": "v1,LrOGikvEp3ovC4ipwU5sfXzzFy9SMN1tDL3jPPGtLmc="
+    },
+    {
+      "name": "multi-byte body",
+      "secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+      "id": "msg_utf8",
+      "timestamp": 1700000000,
+      "body": "{\"name\":\"Zoë — 😀\"}",
+      "signature": "v1,W66teUtIvnK1bnASTnnYbpAeD4zdjUVHi2Wn9L/1Bpo="
+    },
+    {
+      "name": "32 byte secret",
+      "secret": "whsec_MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+      "id": "msg_1",
+      "timestamp": 1700000000,
+      "body": "{\"a\":1}",
+      "signature": "v1,rkwp5YuvdrMkcu0ZhuMsXoTg44mHAr1Q0+FFgFpXsjY="
+    },
+    {
+      "name": "64 byte secret",
+      "secret": "whsec_Af4B/gH+Af4B/gH+Af4B/gH+Af4B/gH+Af4B/gH+Af4B/gH+Af4B/gH+Af4B/gH+Af4B/gH+Af4B/gH+Af4B/g==",
+      "id": "msg_64",
+      "timestamp": 1700000000,
+      "body": "{\"k\":\"v\"}",
+      "signature": "v1,ZToISIBNU3FZ738q5YSO5j4+TyddtMoYaRjS4M/GONw="
+    },
+    {
+      "name": "24 byte secret",
+      "secret": "whsec_AAsWISw3Qk1YY255hI+apbC7xtHc5/L9",
+      "id": "msg_24",
+      "timestamp": 1700000000,
+      "body": "x",
+      "signature": "v1,ev3sRmNJnryH3kqbGVaVnXt3Y25U7zgEQOHPtj/sMqQ="
+    }
+  ]
+}

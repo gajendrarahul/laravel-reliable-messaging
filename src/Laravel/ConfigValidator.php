@@ -156,6 +156,7 @@ final class ConfigValidator
             allowedCidrs: $allowedCidrs,
             extraBlockedCidrs: $extraBlockedCidrs,
             secretRotationOverlapSeconds: $this->integer($config, 'security.secret_rotation_overlap_seconds', 0),
+            signatureToleranceSeconds: $this->integer($config, 'security.signature_tolerance_seconds', 1),
             batchSize: $batchSize,
             pollMinSleepMs: $minSleep,
             pollMaxSleepMs: $maxSleep,

@@ -46,6 +46,7 @@ final readonly class Settings
         public array $allowedCidrs,
         public array $extraBlockedCidrs,
         public int $secretRotationOverlapSeconds,
+        public int $signatureToleranceSeconds,
         public int $batchSize,
         public int $pollMinSleepMs,
         public int $pollMaxSleepMs,

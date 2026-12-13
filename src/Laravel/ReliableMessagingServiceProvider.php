@@ -40,6 +40,8 @@ use Gajendrarahul\ReliableMessaging\Contracts\DnsResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\EndpointRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\EventPublisher;
 use Gajendrarahul\ReliableMessaging\Contracts\HostTransaction;
+use Gajendrarahul\ReliableMessaging\Contracts\InboundSecretProvider;
+use Gajendrarahul\ReliableMessaging\Contracts\InboundSignatureVerifier;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageSerializer;
 use Gajendrarahul\ReliableMessaging\Contracts\OutboxRecorder;
@@ -90,10 +92,12 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Http\HttpTransportDriver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Id\RamseyIdGenerator;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Random\SecureRandomSource;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Redis\RedisWakeupNotifier;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Security\ConfigInboundSecretProvider;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\HmacSha256Signer;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\LaravelSecretCipher;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\SecretGenerator as RandomSecretGenerator;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\SsrfGuard;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Security\StandardWebhooksVerifier;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\SystemDnsResolver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Serialization\JsonMessageSerializer;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\ConfigTenantConnectionResolver;
@@ -223,6 +227,23 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
         $this->app->bind(SecretGenerator::class, RandomSecretGenerator::class);
         $this->app->bind(SignatureSigner::class, HmacSha256Signer::class);
         $this->app->bind(DnsResolver::class, SystemDnsResolver::class);
+
+        $this->app->bind(InboundSignatureVerifier::class, static fn (Application $app): InboundSignatureVerifier => new StandardWebhooksVerifier(
+            $app->make(Clock::class),
+            $app->make(Settings::class)->signatureToleranceSeconds,
+        ));
+        // The secrets of each source, from inbox.sources.{name}.secrets. The inbox (a later phase) validates the rest of a source.
+        $this->app->bind(InboundSecretProvider::class, static function (Application $app): InboundSecretProvider {
+            $sources = $app->make(Repository::class)->get('reliable-messaging.inbox.sources', []);
+            $secrets = [];
+
+            foreach (is_array($sources) ? $sources : [] as $name => $source) {
+                $listed = is_array($source) && is_array($source['secrets'] ?? null) ? $source['secrets'] : [];
+                $secrets[(string) $name] = array_values(array_filter($listed, is_string(...)));
+            }
+
+            return new ConfigInboundSecretProvider($secrets);
+        });
 
         $this->app->bind(DestinationGuard::class, static function (Application $app): DestinationGuard {
             $settings = $app->make(Settings::class);
