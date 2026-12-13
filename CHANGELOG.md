@@ -25,11 +25,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Phase 4: the `outbox:work` and `outbox:recover-expired` commands. Any number of workers can claim deliveries at once on PostgreSQL and MySQL; a delivery whose worker dies is recovered when its lease expires; SIGTERM finishes the current delivery and releases the rest. Optional Redis wake-up. Events `DeliveryLeaseExpired`, `StaleLeaseResultDiscarded`, `WorkerStarted`, `WorkerStopping` and `TenantSkipped`.
 - A `redis` service in `docker-compose.test.yml`.
 - Phase 5: deliveries are sent over HTTPS as webhooks signed with the endpoint's current secret (Standard Webhooks `v1`). Redirects are never followed, certificates are always checked, the connection goes only to the addresses that were checked, and responses are capped. Every failure is classified as transient, permanent, security or configuration. The `DeliverySucceeded` and `DeliveryAttemptFailed` events fire after commit.
-- **Not releasable yet:** the check that stops requests to internal addresses is an interim version, and `security.allowed_cidrs` and `security.extra_blocked_cidrs` are not applied. Signing with the previous secret during a rotation is not done yet either.
 - A `toxiproxy` service in `docker-compose.test.yml`.
 - Phase 6: retries back off exponentially with full jitter and honor `Retry-After`. `retry.status_overrides` can reclassify HTTP statuses.
 - `Messaging::deadLetters()` lists dead letters with their attempt history, and replays or discards them with an audit trail. Commands `outbox:retry-dead-letters`, `outbox:discard-dead-letters` and `outbox:prune`.
 - Events `DeliveryRetryScheduled`, `DeliveryDeadLettered`, `DeliveryReplayed`, `MessageCompleted` and `MessageDeadLettered`.
+- Phase 7: the full protection against requests to internal addresses (`SsrfGuard`, `IpRangePolicy`, `UrlPolicy`): every address of a host is checked, IPv4 addresses inside IPv6 ones are unwrapped, the connection is pinned to the checked addresses, and `security.allowed_cidrs` and `security.extra_blocked_cidrs` apply (the cloud metadata addresses can never be allowed). Endpoint URLs are checked when they are saved.
+- During a secret rotation's overlap every delivery carries two signatures, and the attempt records the secret version.
+- `StandardWebhooksVerifier`, the `InboundSignatureVerifier` and `InboundSecretProvider` contracts, and `InboundSecret`, for the inbox of a later phase.
+- The redactor also removes credentials written as `token=...`, `password: ...` or in a URL's user info, and the key bytes of a secret.
 
 ### Removed
 

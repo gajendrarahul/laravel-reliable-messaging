@@ -7,11 +7,11 @@ Assets: endpoint secrets, inbound secrets, payloads (may contain personal or fin
 | T1 | Forged inbound webhook | Spoofing | An attacker POSTs to the inbox route | HMAC verification, no "none" verifier, constant-time compare | Secret leakage at the sender | `ForgedSignatureTest` |
 | T2 | Replay of a captured inbound request | Spoofing / Tampering | The attacker resends a valid request | ±300 s timestamp tolerance + durable id dedup | Replay within 300 s of a *new* id is impossible without the secret (the id is signed) | `ReplayWindowTest` |
 | T3 | Body tampering | Tampering | MITM modifies the body | The signature covers id, timestamp and full body bytes. TLS. | none | `TamperedBodyTest` |
-| T4 | SSRF to internal services or cloud metadata | Elevation / Info disclosure | A tenant configures `https://169.254.169.254/` or `https://internal.corp` | IP-range blocklist after DNS resolution, pinning, port allowlist, no redirects | Operator allowlists (`allowed_cidrs`) reintroduce risk by design | `SsrfVectorsTest` |
-| T5 | DNS rebinding | Elevation | DNS answers public at save time and private at send time, or between check and connect | Resolution at send time, then the connection is pinned to the validated IP (`CURLOPT_RESOLVE`), and the connected IP is checked with `on_stats` | none known | `DnsRebindingTest` |
-| T6 | Redirect to an internal host | Elevation | The endpoint returns `302 Location: http://10.0.0.1` | Redirects are never followed | none | `RedirectTest` |
+| T4 | SSRF to internal services or cloud metadata | Elevation / Info disclosure | A tenant configures `https://169.254.169.254/` or `https://internal.corp` | IP-range blocklist after DNS resolution, pinning, port allowlist, no redirects | Operator allowlists (`allowed_cidrs`) reintroduce risk by design (the metadata addresses can never be allowed). A proxy (`http.proxy`) cannot be pinned: egress policy is then the deployment's job. A resolver that returns an address the platform reads differently is blocked, not guessed at. | `SsrfVectorsTest`, `IpRangePolicyTest`, `UrlPolicyTest`, `SsrfIntegrationTest` |
+| T5 | DNS rebinding | Elevation | DNS answers public at save time and private at send time, or between check and connect | Resolution at send time, then the connection is pinned to the validated IP (`CURLOPT_RESOLVE`), and the connected IP is checked with `on_stats` | none known | `DnsRebindingTest`, `PinnedConnectionTest` |
+| T6 | Redirect to an internal host | Elevation | The endpoint returns `302 Location: http://10.0.0.1` | Redirects are never followed | none | `NoRedirectTest` |
 | T7 | Secret disclosure from the database | Info disclosure | A DB dump or backup leak | Secrets encrypted with APP_KEY (stored separately from the DB) | APP_KEY compromise as well. Mitigated by rotation. | `SecretAtRestTest` |
-| T8 | Secret disclosure in logs or errors | Info disclosure | Exception messages, debug logs, attempt rows | Redactor applied to all outbound text. Events have no secrets. Exceptions carry ids only. | Host listeners that log raw data | `CanarySecretTest` |
+| T8 | Secret disclosure in logs or errors | Info disclosure | Exception messages, debug logs, attempt rows | Redactor applied to all outbound text. Events have no secrets. Exceptions carry ids only. | Host listeners that log raw data. A secret echoed back in pieces that are not its whole value, its key in base64 or hex, or the key bytes is not recognized. A debug stack trace can show a string argument (PHP shortens each to 15 characters; LRM passes secrets as `SigningSecret` objects, which print as `Object(...)`). Set `zend.exception_ignore_args=On` in production. | `CanarySecretTest`, `RedactorTest` |
 | T9 | Cross-tenant data access | Info disclosure | A bug passes a foreign id, or the tenant is spoofed in an inbound body | Tenant predicates on every query, tenant from routing only, isolation suite | Host resolver bugs | Isolation suite |
 | T10 | Cross-tenant signing | Spoofing | A delivery signed with another tenant's secret | The endpoint is loaded by `(id, tenant_id)` of the delivery | none | `CrossTenantSigningTest` |
 | T11 | Resource exhaustion by large responses | DoS | The endpoint streams gigabytes | Streamed read capped at 64 KiB, timeouts | none | `LargeResponseTest` |
@@ -23,9 +23,18 @@ Assets: endpoint secrets, inbound secrets, payloads (may contain personal or fin
 | T17 | Operator mistake (mass replay or discard across tenants) | Repudiation / Tampering | CLI misuse | `--tenant`/`--all-tenants` required, confirmation, dry-run, audit log with actor and reason | Shell access is trusted | `BulkCommandScopeTest` |
 | T18 | Downgrade to HTTP | Info disclosure | A tenant configures `http://` | Rejected unless two flags are set. Health warns. | Explicit operator opt-in | `InsecureSchemeTest` |
 | T19 | TLS MITM | Spoofing / Info disclosure | Invalid certificate | `verify = true` always, hostname verification preserved with pinning | Compromised CAs | `TlsVerificationTest` |
-| T20 | Timing attack on signature comparison | Info disclosure | Measuring response times | `hash_equals` | none | Static rule: no `==` on signatures |
+| T20 | Timing attack on signature comparison | Info disclosure | Measuring response times | `hash_equals` | none | `ConstantTimeRuleTest` |
 | T21 | Header injection via endpoint URL or event type | Tampering | CRLF in values | URL parsed and validated. Event type regex. Guzzle rejects CRLF in headers. | none | `HeaderInjectionTest` |
 | T22 | Decompression bomb | DoS | `Content-Encoding: gzip` response | `Accept-Encoding: identity`. Guzzle `decode_content = false`. Raw bytes capped. | none | `CompressionTest` |
+
+## Reviewed in P7 (2026-12-12)
+
+The controls above were built and tested as listed. What the review changed:
+
+- **T4:** the address policy unwraps IPv4-mapped, NAT64 and 6to4 addresses and judges the IPv4 address inside, for blocking and for allowing. `localhost` names are refused without DNS. Resolver answers that are not canonical addresses are blocked.
+- **T8:** the redactor also removes the key bytes and the URL-safe base64 form of a secret. `CanarySecretTest` found the key bytes in a stored response excerpt before this was added.
+- **New residual risk:** the Standard Webhooks specification publishes no fixed secret and signature pair (see `tests/Fixtures/standard-webhooks-vectors.json`), so interoperability is shown with inputs from the specification and its reference tests and with signatures computed independently from its formula. The reference library was not run.
+- **New residual risk:** without the `intl` extension, hosts with non-ASCII names are refused. `dns_get_record` may not return AAAA records on some platforms, in which case only IPv4 addresses are checked and pinned; `DnsResolver` is the seam to replace.
 
 ## Out of scope for the threat model
 

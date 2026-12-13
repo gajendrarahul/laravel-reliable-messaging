@@ -272,11 +272,11 @@ interface InboxProcessor
 | `MetricsRecorder` | Counters, gauges, histograms | `NullMetricsRecorder`, `LogMetricsRecorder`, host adapters |
 | `SecretCipher` | Encrypt and decrypt endpoint secrets | `LaravelSecretCipher` |
 | `DnsResolver` | Resolve A/AAAA records. An empty list means the name does not exist; `DnsResolutionFailed` means no answer. | `SystemDnsResolver`, `StaticDnsResolver` (tests) |
-| `DestinationGuard` | Decide, before each attempt, whether a URL may be called and at which addresses | `BasicDestinationGuard` (interim, replaced by `SsrfGuard` in P7b) |
+| `DestinationGuard` | Decide, before each attempt, whether a URL may be called and at which addresses | `SsrfGuard` |
 | `Clock` | In-process monotonic and wall time for durations | `SystemClock`, `FrozenClock` |
 | `IdGenerator` | UUIDv7 / UUIDv4 | `RamseyIdGenerator`, `SequenceIdGenerator` (tests) |
 | `RandomSource` | Jitter | `SecureRandomSource`, `SeededRandomSource` |
-| `InboundSecretProvider` | Secrets for (source, tenant) | `ConfigInboundSecretProvider` (hosts may bind their own for per-tenant secrets) |
+| `InboundSecretProvider` | Secrets for a source and a tenant: `secretsFor(SourceDefinition, TenantContext): InboundSecrets` | `ConfigInboundSecretProvider` (hosts may bind their own for per-tenant secrets) |
 
 ## Exception hierarchy
 
