@@ -7,6 +7,7 @@ namespace Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantContextResolver;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\InboundRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\SourceDefinition;
+use Gajendrarahul\ReliableMessaging\Domain\Inbox\TenantFrom;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Illuminate\Database\ConnectionResolverInterface;
 
@@ -26,8 +27,17 @@ final class SingleTenantResolver implements TenantContextResolver
         );
     }
 
+    /**
+     * The default tenant, unless the source names a tenant of its own ("fixed:acme"). Nothing the
+     * sender controls is used: not the route, which a single-tenant application does not have a
+     * tenant in, and never the body.
+     */
     public function forInboundRequest(InboundRequest $request, SourceDefinition $source): TenantContext
     {
-        return $this->current();
+        $current = $this->current();
+
+        return $source->tenantFrom === TenantFrom::Fixed && $source->fixedTenant !== null
+            ? new TenantContext($source->fixedTenant, $current->connectionName)
+            : $current;
     }
 }

@@ -9,6 +9,7 @@ use Gajendrarahul\ReliableMessaging\Application\Dispatch\LeaseRecovery;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\OutboxWorker;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\RecoveryRunner;
 use Gajendrarahul\ReliableMessaging\Application\Endpoints\EndpointManager;
+use Gajendrarahul\ReliableMessaging\Application\Inbox\InboxIngestor;
 use Gajendrarahul\ReliableMessaging\Application\Inbox\InboxLeaseRecovery;
 use Gajendrarahul\ReliableMessaging\Application\Inbox\InboxProcessorRunner;
 use Gajendrarahul\ReliableMessaging\Application\Inbox\InboxWorker;
@@ -66,6 +67,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\TransportDriver;
 use Gajendrarahul\ReliableMessaging\Contracts\WakeupNotifier;
 use Gajendrarahul\ReliableMessaging\Contracts\WorkerDatabase;
 use Gajendrarahul\ReliableMessaging\Domain\Endpoint\EndpointPolicy;
+use Gajendrarahul\ReliableMessaging\Domain\Inbox\SourceDefinition;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageContextStack;
 use Gajendrarahul\ReliableMessaging\Domain\Message\PayloadPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Security\IpRangePolicy;
@@ -121,11 +123,14 @@ use Gajendrarahul\ReliableMessaging\Laravel\Console\OutboxWorkCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\PruneCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\RecoverExpiredCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\RetryDeadLettersCommand;
+use Gajendrarahul\ReliableMessaging\Laravel\Http\InboxController;
+use Gajendrarahul\ReliableMessaging\Laravel\Http\Middleware\LimitInboxBody;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\DatabaseTransactionsManager;
+use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Psr\Log\LoggerInterface;
@@ -160,6 +165,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->checkInboxSources();
+        $this->registerInboxRoute();
 
         if ($this->app->runningInConsole()) {
             $this->publishes(
@@ -412,6 +418,26 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             $app->make(DeadlockDetector::class),
             new Redactor,
         ));
+        $this->app->bind(InboxIngestor::class, static function (Application $app): InboxIngestor {
+            $settings = $app->make(Settings::class);
+
+            return new InboxIngestor(
+                $settings->inboxSources,
+                $settings->inboxMaxBodyBytes,
+                $app->make(TenantContextResolver::class),
+                $app->make(InboundSecretProvider::class),
+                // The standard alias is whatever is bound to the contract, so a host can replace it.
+                static fn (SourceDefinition $source): InboundSignatureVerifier => $source->verifier === SourceDefinition::STANDARD_WEBHOOKS
+                    ? $app->make(InboundSignatureVerifier::class)
+                    : self::verifierClass($app->make($source->verifier)),
+                $app->make(TransactionRunner::class),
+                $app->make(InboxRepository::class),
+                $app->make(IdGenerator::class),
+                $app->make(EventPublisher::class),
+                $app->make(Clock::class),
+                $app->make(LoggerInterface::class),
+            );
+        });
         $this->app->bind(InboxWorker::class, static function (Application $app): InboxWorker {
             $settings = $app->make(Settings::class);
 
@@ -468,6 +494,40 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $settings->inboxLeaseSeconds,
             );
         });
+    }
+
+    private static function verifierClass(object $verifier): InboundSignatureVerifier
+    {
+        return $verifier instanceof InboundSignatureVerifier
+            ? $verifier
+            : throw new InvalidConfiguration('An inbox verifier must implement '.InboundSignatureVerifier::class.'.');
+    }
+
+    /**
+     * POST /{prefix}/{source}, or /{prefix}/{tenant}/{source}. Left out when there is no source to receive for.
+     */
+    private function registerInboxRoute(): void
+    {
+        $config = $this->app->make(Repository::class);
+
+        if ($this->app->routesAreCached() || $config->get(self::CONFIG_KEY.'.inbox.sources', []) === []) {
+            return;
+        }
+
+        $settings = $this->app->make(Settings::class);
+
+        if (! $settings->inboxRouteEnabled) {
+            return;
+        }
+
+        $path = trim($settings->inboxRoutePrefix, '/').($settings->inboxTenantParameter ? '/{tenant}' : '').'/{source}';
+
+        $this->app->make(Router::class)
+            ->post($path, InboxController::class)
+            ->where('source', '[A-Za-z0-9][A-Za-z0-9_.-]{0,99}')
+            // The limit first, so that an oversized body is never read.
+            ->middleware([LimitInboxBody::class, ...$settings->inboxRouteMiddleware])
+            ->name('reliable-messaging.inbox');
     }
 
     private function registerDispatch(): void
