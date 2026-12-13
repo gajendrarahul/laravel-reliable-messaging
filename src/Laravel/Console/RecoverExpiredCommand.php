@@ -10,6 +10,7 @@ use Gajendrarahul\ReliableMessaging\Application\Dispatch\RecoveryRunner;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidConfiguration;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\UnsupportedDatabase;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
+use Gajendrarahul\ReliableMessaging\Laravel\ReliableMessagingServiceProvider;
 use Gajendrarahul\ReliableMessaging\Laravel\Settings;
 use Illuminate\Console\Command;
 
@@ -22,7 +23,7 @@ final class RecoverExpiredCommand extends Command
     use ReadsOptions;
 
     protected $signature = 'outbox:recover-expired
-        {--target=all : outbox or all}
+        {--target=all : outbox, inbox or all}
         {--limit=1000 : The most expired leases handled per database}
         {--tenant=* : Only these tenants}
         {--all-tenants : Every tenant}
@@ -37,7 +38,7 @@ final class RecoverExpiredCommand extends Command
         try {
             $settings = $this->laravel->make(Settings::class);
             $request = $this->request($settings);
-            $runner = $this->laravel->make(RecoveryRunner::class);
+            $targets = $this->targets();
         } catch (InvalidConfiguration|\InvalidArgumentException $e) {
             $this->components->error($e->getMessage());
 
@@ -45,7 +46,12 @@ final class RecoverExpiredCommand extends Command
         }
 
         try {
-            [$counts, $failed] = $runner->run($request);
+            $counts = [];
+            $failed = [];
+
+            foreach ($targets as $target => $key) {
+                [$counts[$target], $failed[$target]] = $this->laravel->make($key)->run($request);
+            }
         } catch (UnsupportedDatabase $e) {
             $this->components->error($e->getMessage());
 
@@ -59,15 +65,29 @@ final class RecoverExpiredCommand extends Command
 
         $this->print($counts, $failed, $request->dryRun);
 
-        return $failed === [] ? self::SUCCESS : self::FAILURE;
+        return array_filter($failed) === [] ? self::SUCCESS : self::FAILURE;
+    }
+
+    /**
+     * @return array<string, class-string|string> target => container key of its runner
+     */
+    private function targets(): array
+    {
+        $target = $this->textOption('target') ?? 'all';
+
+        return match ($target) {
+            'outbox' => ['outbox' => RecoveryRunner::class],
+            'inbox' => ['inbox' => ReliableMessagingServiceProvider::INBOX_RECOVERY_RUNNER],
+            default => ['outbox' => RecoveryRunner::class, 'inbox' => ReliableMessagingServiceProvider::INBOX_RECOVERY_RUNNER],
+        };
     }
 
     private function request(Settings $settings): RecoveryRequest
     {
         $target = $this->textOption('target') ?? 'all';
 
-        if (! in_array($target, ['outbox', 'all'], true)) {
-            throw new \InvalidArgumentException('Invalid option: --target must be "outbox" or "all". The inbox is not part of this version yet.');
+        if (! in_array($target, ['outbox', 'inbox', 'all'], true)) {
+            throw new \InvalidArgumentException('Invalid option: --target must be "outbox", "inbox" or "all".');
         }
 
         $tenants = $this->listOption('tenant');
@@ -103,15 +123,24 @@ final class RecoverExpiredCommand extends Command
     }
 
     /**
-     * @param  array<string, string>  $failed
+     * @param  array<string, RecoveryCounts>  $counts  by target
+     * @param  array<string, array<string, string>>  $failed  by target, then tenant => error class
      */
-    private function print(RecoveryCounts $counts, array $failed, bool $dryRun): void
+    private function print(array $counts, array $failed, bool $dryRun): void
     {
         if ($this->option('json')) {
+            $all = new RecoveryCounts;
+
+            foreach ($counts as $targetCounts) {
+                $all->merge($targetCounts);
+            }
+
+            // "tenants" and "failed" add up the targets; "targets" tells them apart.
             $this->line(json_encode([
                 'dry_run' => $dryRun,
-                'tenants' => (object) $counts->byTenant(),
-                'failed' => (object) $failed,
+                'tenants' => (object) $all->byTenant(),
+                'targets' => (object) array_map(static fn (RecoveryCounts $c): object => (object) $c->byTenant(), $counts),
+                'failed' => (object) array_merge([], ...array_values($failed)),
             ], JSON_THROW_ON_ERROR));
 
             return;
@@ -121,20 +150,24 @@ final class RecoverExpiredCommand extends Command
             $this->components->info('Dry run: nothing was changed.');
         }
 
-        if ($counts->isEmpty()) {
+        $rows = [];
+
+        foreach ($counts as $target => $targetCounts) {
+            foreach ($targetCounts->byTenant() as $tenant => $row) {
+                $rows[] = [$tenant, $target, $row['released'], $row['retried'], $row['dead'], $row['settled']];
+            }
+        }
+
+        if ($rows === []) {
             $this->components->info('No expired leases and no unsettled messages.');
         } else {
-            $rows = [];
-
-            foreach ($counts->byTenant() as $tenant => $row) {
-                $rows[] = [$tenant, 'outbox', $row['released'], $row['retried'], $row['dead'], $row['settled']];
-            }
-
             $this->table(['Tenant', 'Target', 'Released', 'Retrying', 'Dead-lettered', 'Settled'], $rows);
         }
 
-        foreach ($failed as $tenant => $error) {
-            $this->components->error("Tenant {$tenant} could not be recovered: {$error}");
+        foreach ($failed as $target => $tenants) {
+            foreach ($tenants as $tenant => $error) {
+                $this->components->error("Tenant {$tenant} could not be recovered ({$target}): {$error}");
+            }
         }
     }
 }

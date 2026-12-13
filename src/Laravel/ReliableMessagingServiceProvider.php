@@ -7,11 +7,15 @@ namespace Gajendrarahul\ReliableMessaging\Laravel;
 use Gajendrarahul\ReliableMessaging\Application\DeadLetters\DeadLetterManager;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\LeaseRecovery;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\OutboxWorker;
+use Gajendrarahul\ReliableMessaging\Application\Dispatch\RecoveryCounts;
+use Gajendrarahul\ReliableMessaging\Application\Dispatch\RecoveryRequest;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\RecoveryRunner;
 use Gajendrarahul\ReliableMessaging\Application\Endpoints\EndpointManager;
+use Gajendrarahul\ReliableMessaging\Application\Inbox\InboxDeadLetterManager;
 use Gajendrarahul\ReliableMessaging\Application\Inbox\InboxIngestor;
 use Gajendrarahul\ReliableMessaging\Application\Inbox\InboxLeaseRecovery;
 use Gajendrarahul\ReliableMessaging\Application\Inbox\InboxProcessorRunner;
+use Gajendrarahul\ReliableMessaging\Application\Inbox\InboxPruner;
 use Gajendrarahul\ReliableMessaging\Application\Inbox\InboxWorker;
 use Gajendrarahul\ReliableMessaging\Application\Inbox\ProcessorOutcomeClassifier;
 use Gajendrarahul\ReliableMessaging\Application\Inbox\ProcessorRegistry;
@@ -77,6 +81,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Shared\Clock;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidConfiguration;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\IdGenerator;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
+use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\ResponseClassifier;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\RetryAfterParser;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Circuit\NoopCircuitBreaker;
@@ -119,6 +124,10 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\SingleTenantResolver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\TenantScope;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Wakeup\NullWakeupNotifier;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\DiscardDeadLettersCommand;
+use Gajendrarahul\ReliableMessaging\Laravel\Console\InboxDiscardDeadLettersCommand;
+use Gajendrarahul\ReliableMessaging\Laravel\Console\InboxPruneCommand;
+use Gajendrarahul\ReliableMessaging\Laravel\Console\InboxRetryDeadLettersCommand;
+use Gajendrarahul\ReliableMessaging\Laravel\Console\InboxWorkCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\OutboxWorkCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\PruneCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\RecoverExpiredCommand;
@@ -148,6 +157,9 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
     public const MIGRATIONS_PUBLISH_TAG = 'reliable-messaging-migrations';
 
     public const TENANT_INDEX_PUBLISH_TAG = 'reliable-messaging-tenant-claim-index';
+
+    /** The container key of the recovery runner for inbox messages. */
+    public const INBOX_RECOVERY_RUNNER = 'reliable-messaging.inbox_recovery_runner';
 
     public function register(): void
     {
@@ -179,6 +191,10 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
 
             $this->commands([
                 OutboxWorkCommand::class,
+                InboxWorkCommand::class,
+                InboxPruneCommand::class,
+                InboxRetryDeadLettersCommand::class,
+                InboxDiscardDeadLettersCommand::class,
                 RecoverExpiredCommand::class,
                 RetryDeadLettersCommand::class,
                 DiscardDeadLettersCommand::class,
@@ -466,6 +482,18 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $settings->maxConsecutiveInternalErrors,
             );
         });
+        $this->app->bind(InboxPruner::class, static fn (Application $app): InboxPruner => new InboxPruner(
+            $app->make(TransactionRunner::class),
+            $app->make(InboxRepository::class),
+            $app->make(Clock::class),
+        ));
+        $this->app->bind(InboxDeadLetterManager::class, static fn (Application $app): InboxDeadLetterManager => new InboxDeadLetterManager(
+            $app->make(TransactionRunner::class),
+            $app->make(InboxRepository::class),
+            $app->make(AuditLog::class),
+            $app->make(Clock::class),
+            $app->make(Settings::class)->inboxMaxAttempts,
+        ));
         $this->app->bind(InboxLeaseRecovery::class, static fn (Application $app): InboxLeaseRecovery => new InboxLeaseRecovery(
             $app->make(TransactionRunner::class),
             $app->make(ClaimStrategyFactory::class),
@@ -694,20 +722,33 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             );
         });
 
-        $this->app->bind(RecoveryRunner::class, static function (Application $app): RecoveryRunner {
-            $settings = $app->make(Settings::class);
+        $this->app->bind(RecoveryRunner::class, static fn (Application $app): RecoveryRunner => self::recoveryRunner(
+            $app,
+            static fn (TenantContext $scope, RecoveryRequest $request): RecoveryCounts => $app->make(LeaseRecovery::class)->recover($scope, $request),
+        ));
+        $this->app->bind(self::INBOX_RECOVERY_RUNNER, static fn (Application $app): RecoveryRunner => self::recoveryRunner(
+            $app,
+            static fn (TenantContext $scope, RecoveryRequest $request): RecoveryCounts => $app->make(InboxLeaseRecovery::class)->recover($scope, $request),
+        ));
+    }
 
-            return new RecoveryRunner(
-                $settings->tenancyMode,
-                self::connectionName($app, $settings),
-                $app->make(TenantDatabaseManager::class),
-                $app->make(TenantConnectionResolver::class),
-                $app->make(TenantActivation::class),
-                $app->make(WorkerDatabase::class),
-                $app->make(LeaseRecovery::class),
-                $app->make(LoggerInterface::class),
-            );
-        });
+    /**
+     * @param  \Closure(TenantContext, RecoveryRequest): RecoveryCounts  $recover
+     */
+    private static function recoveryRunner(Application $app, \Closure $recover): RecoveryRunner
+    {
+        $settings = $app->make(Settings::class);
+
+        return new RecoveryRunner(
+            $settings->tenancyMode,
+            self::connectionName($app, $settings),
+            $app->make(TenantDatabaseManager::class),
+            $app->make(TenantConnectionResolver::class),
+            $app->make(TenantActivation::class),
+            $app->make(WorkerDatabase::class),
+            $recover,
+            $app->make(LoggerInterface::class),
+        );
     }
 
     private static function connectionName(Application $app, Settings $settings): string

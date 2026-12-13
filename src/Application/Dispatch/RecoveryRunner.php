@@ -12,7 +12,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Psr\Log\LoggerInterface;
 
-/** Runs lease recovery once over every database a request covers. */
+/** Runs lease recovery once over every database a request covers: for deliveries, or for inbox messages. */
 final class RecoveryRunner
 {
     public function __construct(
@@ -22,7 +22,8 @@ final class RecoveryRunner
         private readonly TenantConnectionResolver $tenantConnections,
         private readonly TenantActivation $activation,
         private readonly WorkerDatabase $database,
-        private readonly LeaseRecovery $recovery,
+        /** @var \Closure(TenantContext, RecoveryRequest): RecoveryCounts */
+        private readonly \Closure $recover,
         private readonly LoggerInterface $logger,
     ) {}
 
@@ -35,7 +36,7 @@ final class RecoveryRunner
             $scope = new TenantContext(TenantContext::DEFAULT_TENANT, $this->connectionName);
             $this->database->prepare($scope);
 
-            return [$this->recovery->recover($scope, $request), []];
+            return [($this->recover)($scope, $request), []];
         }
 
         $counts = new RecoveryCounts;
@@ -55,7 +56,7 @@ final class RecoveryRunner
                 $counts->merge($this->activation->run($tenant, function (TenantContext $t) use ($perTenant): RecoveryCounts {
                     $this->database->prepare($t);
 
-                    return $this->recovery->recover($t, $perTenant);
+                    return ($this->recover)($t, $perTenant);
                 }));
             } catch (\Throwable $e) {
                 $failed[$tenantId] = $e::class;
