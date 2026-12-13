@@ -8,6 +8,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantConnectionResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantContextResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantDatabaseManager;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimRequest;
+use Gajendrarahul\ReliableMessaging\Domain\Security\IpRangePolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidConfiguration;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
@@ -122,6 +123,12 @@ final class ConfigValidator
             throw InvalidConfiguration::forKey('delivery.poll_max_sleep_ms', 'must not be smaller than delivery.poll_min_sleep_ms.');
         }
 
+        $allowedCidrs = $this->cidrs($config, 'security.allowed_cidrs');
+        $extraBlockedCidrs = $this->cidrs($config, 'security.extra_blocked_cidrs');
+
+        // Malformed ranges, and an allowed range that covers a cloud metadata address, stop the boot.
+        new IpRangePolicy($allowedCidrs, $extraBlockedCidrs);
+
         return new Settings(
             connection: $connection,
             tablePrefix: $prefix,
@@ -146,6 +153,8 @@ final class ConfigValidator
             maxAttempts: $maxAttempts,
             allowInsecureHttp: $this->boolean($config, 'security.allow_insecure_http'),
             allowedPorts: $this->ports($config, 'security.allowed_ports'),
+            allowedCidrs: $allowedCidrs,
+            extraBlockedCidrs: $extraBlockedCidrs,
             secretRotationOverlapSeconds: $this->integer($config, 'security.secret_rotation_overlap_seconds', 0),
             batchSize: $batchSize,
             pollMinSleepMs: $minSleep,
@@ -339,6 +348,22 @@ final class ConfigValidator
             throw InvalidConfiguration::forKey($key, 'must be a non-empty string.');
         }
 
+        return $value;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $config
+     * @return list<string>
+     */
+    private function cidrs(array $config, string $key): array
+    {
+        $value = $this->value($config, $key);
+
+        if (! is_array($value) || ! array_is_list($value) || array_filter($value, static fn (mixed $entry): bool => ! is_string($entry)) !== []) {
+            throw InvalidConfiguration::forKey($key, 'must be a list of IP addresses or ranges such as "10.0.0.0/8".');
+        }
+
+        /** @var list<string> $value */
         return $value;
     }
 

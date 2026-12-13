@@ -60,6 +60,8 @@ use Gajendrarahul\ReliableMessaging\Domain\Endpoint\EndpointPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageContextStack;
 use Gajendrarahul\ReliableMessaging\Domain\Message\PayloadPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Security\BasicRedactor;
+use Gajendrarahul\ReliableMessaging\Domain\Security\IpRangePolicy;
+use Gajendrarahul\ReliableMessaging\Domain\Security\UrlPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Clock;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\IdGenerator;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
@@ -88,10 +90,10 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Http\HttpTransportDriver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Id\RamseyIdGenerator;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Random\SecureRandomSource;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Redis\RedisWakeupNotifier;
-use Gajendrarahul\ReliableMessaging\Infrastructure\Security\BasicDestinationGuard;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\HmacSha256Signer;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\LaravelSecretCipher;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\SecretGenerator as RandomSecretGenerator;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Security\SsrfGuard;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\SystemDnsResolver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Serialization\JsonMessageSerializer;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\ConfigTenantConnectionResolver;
@@ -222,11 +224,16 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
         $this->app->bind(SignatureSigner::class, HmacSha256Signer::class);
         $this->app->bind(DnsResolver::class, SystemDnsResolver::class);
 
-        // Interim: replaced by the full SSRF guard before any release.
         $this->app->bind(DestinationGuard::class, static function (Application $app): DestinationGuard {
             $settings = $app->make(Settings::class);
 
-            return new BasicDestinationGuard($app->make(DnsResolver::class), $settings->allowInsecureHttp, $settings->allowedPorts);
+            return new SsrfGuard(
+                new UrlPolicy,
+                new IpRangePolicy($settings->allowedCidrs, $settings->extraBlockedCidrs),
+                $app->make(DnsResolver::class),
+                $settings->allowInsecureHttp,
+                $settings->allowedPorts,
+            );
         });
 
         $this->app->bind(EndpointPolicy::class, static function (Application $app): EndpointPolicy {

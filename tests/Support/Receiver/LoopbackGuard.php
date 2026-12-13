@@ -24,6 +24,6 @@ final class LoopbackGuard implements DestinationGuard
     {
         $https = str_starts_with($url, 'https://');
 
-        return new Destination($this->addresses, parse_url($url, PHP_URL_PORT) ?: ($https ? 443 : 80), ! $https);
+        return new Destination($this->addresses, parse_url($url, PHP_URL_PORT) ?: ($https ? 443 : 80), ! $https, $url);
     }
 }

@@ -12,6 +12,8 @@ final readonly class Settings
 {
     /**
      * @param  list<int>  $allowedPorts
+     * @param  list<string>  $allowedCidrs
+     * @param  list<string>  $extraBlockedCidrs
      * @param  array<int, FailureClass>  $retryStatusOverrides
      * @param  class-string|null  $contextResolver
      * @param  class-string|null  $connectionResolver
@@ -41,6 +43,8 @@ final readonly class Settings
         public int $maxAttempts,
         public bool $allowInsecureHttp,
         public array $allowedPorts,
+        public array $allowedCidrs,
+        public array $extraBlockedCidrs,
         public int $secretRotationOverlapSeconds,
         public int $batchSize,
         public int $pollMinSleepMs,

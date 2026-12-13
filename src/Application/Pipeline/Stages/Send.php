@@ -31,7 +31,8 @@ final class Send implements Stage
         [$connectTimeout, $timeout] = $this->timeouts->for($endpoint);
 
         $state->result = $this->transport->send(new TransportRequest(
-            url: $endpoint->url,
+            // The checked URL, not the stored one, so that what was judged is what is requested.
+            url: $destination->url,
             pinnedAddresses: $destination->addresses,
             port: $destination->port,
             headers: $state->headers,

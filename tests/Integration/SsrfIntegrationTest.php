@@ -9,7 +9,7 @@ use Gajendrarahul\ReliableMessaging\Tests\Support\HttpDeliveryTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /** With the guard that ships, nothing on this machine or its network is reachable. */
-final class InterimGuardBlocksLoopbackTest extends HttpDeliveryTestCase
+final class SsrfIntegrationTest extends HttpDeliveryTestCase
 {
     #[DataProvider('engines')]
     public function test_a_receiver_on_this_machine_is_never_contacted(string $server): void

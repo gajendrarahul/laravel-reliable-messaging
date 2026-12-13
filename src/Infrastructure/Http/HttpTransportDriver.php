@@ -136,8 +136,9 @@ final class HttpTransportDriver implements TransportDriver
         $options = [CURLOPT_FRESH_CONNECT => true, CURLOPT_FORBID_REUSE => true];
         $host = strtolower((string) parse_url($request->url, PHP_URL_HOST));
 
-        // An address written in the URL is connected to as it is; only names need pinning.
-        if ($this->proxy === null && ! str_starts_with($host, '[') && filter_var($host, FILTER_VALIDATE_IP) === false) {
+        // An address written in the URL is connected to as it is; only names need pinning. The URL is the
+        // guard's own (UrlPolicy), so an address is either four plain numbers or in brackets.
+        if ($this->proxy === null && ! str_starts_with($host, '[') && preg_match('/\A\d{1,3}(?:\.\d{1,3}){3}\z/', $host) !== 1) {
             $addresses = array_map(
                 static fn (string $address): string => str_contains($address, ':') ? "[{$address}]" : $address,
                 $request->pinnedAddresses,
