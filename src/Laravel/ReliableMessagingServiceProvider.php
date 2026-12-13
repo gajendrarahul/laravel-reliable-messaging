@@ -302,6 +302,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             $app->make(MessageRepository::class),
             $app->make(AuditLog::class),
             $app->make(EndpointPolicy::class),
+            $app->make(DestinationGuard::class),
             $app->make(SecretCipher::class),
             $app->make(SecretGenerator::class),
             $app->make(IdGenerator::class),

@@ -11,7 +11,8 @@ use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidEndpointConfi
  * The rules an endpoint must meet to be saved.
  *
  * The URL checks give early feedback; they are not the protection against
- * requests to internal addresses. That happens when a request is sent.
+ * requests to internal addresses. That happens when a request is sent
+ * (the destination guard, docs/security/ssrf-protection.md).
  */
 final readonly class EndpointPolicy
 {
@@ -98,8 +99,8 @@ final readonly class EndpointPolicy
             throw Invalid::field('url', 'uses a port that is not in security.allowed_ports.');
         }
 
-        // TODO(P7b): resolve the host and refuse private addresses
-        // (docs/security/ssrf-protection.md, steps 4 and 5).
+        // Resolving the host and refusing internal addresses (steps 4 and 5 of
+        // docs/security/ssrf-protection.md) needs DNS, so EndpointManager does it, before its transaction.
     }
 
     /**

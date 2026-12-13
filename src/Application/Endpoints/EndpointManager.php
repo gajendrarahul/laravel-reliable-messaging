@@ -8,6 +8,7 @@ use Gajendrarahul\ReliableMessaging\Application\Recording\RecordingConnection;
 use Gajendrarahul\ReliableMessaging\Application\SettlementEvents;
 use Gajendrarahul\ReliableMessaging\Contracts\AuditLog;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
+use Gajendrarahul\ReliableMessaging\Contracts\DestinationGuard;
 use Gajendrarahul\ReliableMessaging\Contracts\EndpointRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\SecretCipher;
@@ -29,6 +30,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidEndpointConfi
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidSecret;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\IdGenerator;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
+use Gajendrarahul\ReliableMessaging\Domain\Transport\FailureCode;
 use Gajendrarahul\ReliableMessaging\Events\Endpoint\EndpointChanged;
 use Gajendrarahul\ReliableMessaging\Events\Outbox\DeliveryCancelled;
 
@@ -51,6 +53,7 @@ final class EndpointManager
         private readonly MessageRepository $messages,
         private readonly AuditLog $audit,
         private readonly EndpointPolicy $policy,
+        private readonly DestinationGuard $guard,
         private readonly SecretCipher $cipher,
         private readonly SecretGenerator $secrets,
         private readonly IdGenerator $ids,
@@ -66,6 +69,7 @@ final class EndpointManager
         $tenant = $this->onItsConnection($tenant);
         $this->requireText('actor', $actor, 191);
         $this->policy->validate($definition);
+        $this->checkDestination($definition);
 
         $secret = $definition->secret ?? $this->secrets->generate();
         $encrypted = $this->cipher->encrypt($secret);
@@ -93,6 +97,16 @@ final class EndpointManager
     {
         $tenant = $this->onItsConnection($tenant);
         $this->requireText('actor', $actor, 191);
+
+        // Looking up a name takes as long as a name server likes, so it is done before the
+        // transaction holds the row. The check at send time is the one that protects.
+        if (array_intersect(['url', 'allowInsecureHttp'], $changes->fields()) !== []) {
+            $existing = $this->endpoints->find($tenant, $id);
+
+            if ($existing !== null) {
+                $this->checkDestination($changes->applyTo($existing->definition()));
+            }
+        }
 
         return $this->transactions->run($tenant, function (EventBuffer $events) use ($tenant, $id, $changes, $actor): EndpointView {
             $current = $this->lockActive($tenant, $id)->definition();
@@ -206,6 +220,27 @@ final class EndpointManager
         });
 
         return new RotatedSecret($secret, $view->secretVersion, $view->previousSecretExpiresAt);
+    }
+
+    /**
+     * Early feedback: the URL goes through the same checks as a request does. A name that does
+     * not resolve now is accepted, since it may later.
+     *
+     * @throws Invalid
+     */
+    private function checkDestination(EndpointDefinition $definition): void
+    {
+        $reason = match ($this->guard->check($definition->url, $definition->allowInsecureHttp)) {
+            FailureCode::InvalidUrl => 'is not a URL that can be read the same way everywhere; see docs/security/ssrf-protection.md.',
+            FailureCode::InsecureScheme => 'must use https. Plain http needs security.allow_insecure_http and the endpoint\'s own flag.',
+            FailureCode::SsrfBlockedPort => 'uses a port that is not in security.allowed_ports.',
+            FailureCode::SsrfBlockedIp => 'goes to an internal address, which LRM never sends to. Allow the range in security.allowed_cidrs if it is meant.',
+            default => null,
+        };
+
+        if ($reason !== null) {
+            throw Invalid::field('url', $reason);
+        }
     }
 
     public function find(TenantContext $tenant, EndpointId $id): ?EndpointView
