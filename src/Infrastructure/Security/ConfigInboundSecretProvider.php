@@ -21,6 +21,20 @@ final class ConfigInboundSecretProvider implements InboundSecretProvider
         private readonly array $secretsBySource,
     ) {}
 
+    /**
+     * The sources that have no secret at all. Every request to one of them would be refused.
+     *
+     * @param  list<string>  $sources
+     * @return list<string>
+     */
+    public function withoutSecrets(array $sources): array
+    {
+        return array_values(array_filter(
+            $sources,
+            fn (string $name): bool => array_filter($this->secretsBySource[$name] ?? [], static fn (string $secret): bool => $secret !== '') === [],
+        ));
+    }
+
     public function secretsFor(SourceDefinition $source, TenantContext $tenant): InboundSecrets
     {
         return new InboundSecrets(...array_map(

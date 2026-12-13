@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Laravel;
 
+use Gajendrarahul\ReliableMessaging\Domain\Inbox\SourceDefinition;
+use Gajendrarahul\ReliableMessaging\Domain\Inbox\UnhandledEventPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
 
@@ -15,6 +17,9 @@ final readonly class Settings
      * @param  list<string>  $allowedCidrs
      * @param  list<string>  $extraBlockedCidrs
      * @param  array<int, FailureClass>  $retryStatusOverrides
+     * @param  list<string>  $inboxRouteMiddleware
+     * @param  array<string, SourceDefinition>  $inboxSources
+     * @param  array<string, array<string, class-string>>  $inboxProcessors  source => [event type or "*" => processor class]
      * @param  class-string|null  $contextResolver
      * @param  class-string|null  $connectionResolver
      * @param  class-string|null  $databaseManager
@@ -70,5 +75,17 @@ final readonly class Settings
         public int $retryAfterMaxSeconds,
         public array $retryStatusOverrides,
         public int $retentionDeliveredDays,
+        public bool $inboxRouteEnabled,
+        public string $inboxRoutePrefix,
+        public array $inboxRouteMiddleware,
+        public bool $inboxTenantParameter,
+        public int $inboxMaxBodyBytes,
+        public int $inboxLeaseSeconds,
+        public int $inboxMaxAttempts,
+        public UnhandledEventPolicy $unhandledEventPolicy,
+        public int $inboxMysqlLockWaitTimeout,
+        public array $inboxSources,
+        public array $inboxProcessors,
+        public int $retentionInboxProcessedDays,
     ) {}
 }

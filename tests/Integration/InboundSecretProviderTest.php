@@ -8,10 +8,14 @@ use Gajendrarahul\ReliableMessaging\Contracts\InboundSecretProvider;
 use Gajendrarahul\ReliableMessaging\Contracts\InboundSignatureVerifier;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\InboundRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\SourceDefinition;
+use Gajendrarahul\ReliableMessaging\Domain\Security\InboundSecret;
+use Gajendrarahul\ReliableMessaging\Domain\Security\InboundSecrets;
 use Gajendrarahul\ReliableMessaging\Domain\Security\SigningSecret;
+use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidConfiguration;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\HmacSha256Signer;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\StandardWebhooksVerifier;
+use Gajendrarahul\ReliableMessaging\Laravel\ReliableMessagingServiceProvider;
 use Gajendrarahul\ReliableMessaging\Tests\TestCase;
 
 /** The container hands out the secrets of a source from the configuration, and a verifier that uses them. */
@@ -21,12 +25,27 @@ final class InboundSecretProviderTest extends TestCase
 
     private const OLD = 'whsec_ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=';
 
+    /**
+     * A complete source: the inbox settings are checked as a whole when the application boots.
+     *
+     * @param  list<string>  $secrets
+     * @return array<string, mixed>
+     */
+    private static function source(array $secrets): array
+    {
+        return [
+            'verifier' => 'standard_webhooks_v1',
+            'secrets' => $secrets,
+            'idempotency' => ['strategy' => 'header', 'header' => 'webhook-id'],
+        ];
+    }
+
     public function test_the_secrets_of_a_source_come_from_its_configuration(): void
     {
         config()->set('reliable-messaging.inbox.sources', [
-            'partner' => ['verifier' => 'standard_webhooks_v1', 'secrets' => [self::CURRENT, self::OLD, '']],
-            'other' => ['secrets' => ['whsec_other']],
-            'none' => [],
+            'partner' => self::source([self::CURRENT, self::OLD]),
+            'other' => self::source(['whsec_other']),
+            'none' => self::source([]),
         ]);
         $provider = $this->application()->make(InboundSecretProvider::class);
         $tenant = new TenantContext('acme', 'lrm');
@@ -39,7 +58,7 @@ final class InboundSecretProviderTest extends TestCase
 
     public function test_the_verifier_in_the_container_checks_a_request_signed_by_the_signer(): void
     {
-        config()->set('reliable-messaging.inbox.sources', ['partner' => ['secrets' => [self::OLD, self::CURRENT]]]);
+        config()->set('reliable-messaging.inbox.sources', ['partner' => self::source([self::OLD, self::CURRENT])]);
         $now = time();
         $headers = [
             'webhook-id' => 'msg_1',
@@ -58,7 +77,7 @@ final class InboundSecretProviderTest extends TestCase
     public function test_the_tolerance_comes_from_the_configuration(): void
     {
         config()->set('reliable-messaging.security.signature_tolerance_seconds', 10);
-        config()->set('reliable-messaging.inbox.sources', ['partner' => ['secrets' => [self::CURRENT]]]);
+        config()->set('reliable-messaging.inbox.sources', ['partner' => self::source([self::CURRENT])]);
         $stale = time() - 60;
         $headers = [
             'webhook-id' => 'msg_1',
@@ -71,5 +90,50 @@ final class InboundSecretProviderTest extends TestCase
         $result = $this->application()->make(InboundSignatureVerifier::class)->verify(new InboundRequest('h', '/p', [], $headers, '{}'), $source, $secrets);
 
         self::assertSame('timestamp_out_of_tolerance', $result->reason?->value);
+    }
+
+    public function test_boot_stops_for_a_source_without_secrets_when_the_default_provider_is_used(): void
+    {
+        config()->set('reliable-messaging.inbox.sources', ['partner' => self::source([self::CURRENT]), 'empty' => self::source([])]);
+
+        $this->expectException(InvalidConfiguration::class);
+        $this->expectExceptionMessage('inbox.sources.empty.secrets');
+
+        (new ReliableMessagingServiceProvider($this->application()))->boot();
+    }
+
+    public function test_boot_accepts_a_source_without_secrets_when_the_host_binds_its_own_provider(): void
+    {
+        config()->set('reliable-messaging.inbox.sources', ['partner' => self::source([])]);
+        $this->application()->bind(InboundSecretProvider::class, static fn (): InboundSecretProvider => new class implements InboundSecretProvider
+        {
+            public function secretsFor(SourceDefinition $source, TenantContext $tenant): InboundSecrets
+            {
+                return new InboundSecrets(new InboundSecret('whsec_per_tenant'));
+            }
+        });
+
+        (new ReliableMessagingServiceProvider($this->application()))->boot();
+
+        $this->addToAssertionCount(1);
+    }
+
+    public function test_boot_leaves_an_application_without_sources_alone(): void
+    {
+        config()->set('reliable-messaging.inbox.sources', []);
+
+        (new ReliableMessagingServiceProvider($this->application()))->boot();
+
+        $this->addToAssertionCount(1);
+    }
+
+    public function test_boot_stops_for_an_incomplete_source_even_with_a_provider_of_the_hosts_own(): void
+    {
+        config()->set('reliable-messaging.inbox.sources', ['partner' => ['secrets' => [self::CURRENT]]]);
+
+        $this->expectException(InvalidConfiguration::class);
+        $this->expectExceptionMessage('inbox.sources.partner.verifier');
+
+        (new ReliableMessagingServiceProvider($this->application()))->boot();
     }
 }

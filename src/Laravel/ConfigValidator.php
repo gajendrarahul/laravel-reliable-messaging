@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Laravel;
 
+use Gajendrarahul\ReliableMessaging\Contracts\InboundSignatureVerifier;
+use Gajendrarahul\ReliableMessaging\Contracts\InboxProcessor;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantConnectionResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantContextResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantDatabaseManager;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimRequest;
+use Gajendrarahul\ReliableMessaging\Domain\Inbox\SourceDefinition;
+use Gajendrarahul\ReliableMessaging\Domain\Inbox\UnhandledEventPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Security\IpRangePolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidConfiguration;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
@@ -129,6 +133,24 @@ final class ConfigValidator
         // Malformed ranges, and an allowed range that covers a cloud metadata address, stop the boot.
         new IpRangePolicy($allowedCidrs, $extraBlockedCidrs);
 
+        $inboxMaxAttempts = $this->integer($config, 'inbox.max_attempts', 1);
+        if ($inboxMaxAttempts > 50) {
+            throw InvalidConfiguration::forKey('inbox.max_attempts', 'must be at most 50.');
+        }
+
+        $inboxMaxBody = $this->integer($config, 'inbox.max_body_bytes', 1);
+        if ($inboxMaxBody > self::MAX_PAYLOAD_BYTES) {
+            throw InvalidConfiguration::forKey('inbox.max_body_bytes', 'must be at most '.self::MAX_PAYLOAD_BYTES.'.');
+        }
+
+        $policyValue = $this->value($config, 'inbox.unhandled_event_policy');
+        $policy = is_string($policyValue) ? UnhandledEventPolicy::tryFrom($policyValue) : null;
+        if ($policy === null) {
+            throw InvalidConfiguration::forKey('inbox.unhandled_event_policy', 'use "dead_letter" or "skip".');
+        }
+
+        $sources = $this->inboxSources($config, $inboxMaxAttempts);
+
         return new Settings(
             connection: $connection,
             tablePrefix: $prefix,
@@ -172,6 +194,18 @@ final class ConfigValidator
             retryAfterMaxSeconds: $this->delay($config, 'retry.retry_after_max_seconds', 0),
             retryStatusOverrides: $this->statusOverrides($config, 'retry.status_overrides'),
             retentionDeliveredDays: $this->integer($config, 'retention.delivered_days', 0),
+            inboxRouteEnabled: $this->boolean($config, 'inbox.route.enabled'),
+            inboxRoutePrefix: $this->routePrefix($config, 'inbox.route.prefix'),
+            inboxRouteMiddleware: $this->middleware($config, 'inbox.route.middleware'),
+            inboxTenantParameter: $this->boolean($config, 'inbox.route.tenant_parameter'),
+            inboxMaxBodyBytes: $inboxMaxBody,
+            inboxLeaseSeconds: $this->integer($config, 'inbox.lease_seconds', 1),
+            inboxMaxAttempts: $inboxMaxAttempts,
+            unhandledEventPolicy: $policy,
+            inboxMysqlLockWaitTimeout: $this->inboxLockWait($config),
+            inboxSources: $sources,
+            inboxProcessors: $this->processors($config, array_keys($sources)),
+            retentionInboxProcessedDays: $this->integer($config, 'retention.inbox_processed_days', 0),
             redisEnabled: $this->boolean($config, 'redis.enabled'),
             redisConnection: $this->text($config, 'redis.connection'),
             redisKeyPrefix: $this->text($config, 'redis.key_prefix'),
@@ -181,6 +215,133 @@ final class ConfigValidator
             httpProxy: $this->optionalText($config, 'http.proxy'),
             httpCaBundle: $this->caBundle($config, 'http.ca_bundle'),
         );
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $config
+     * @return array<string, SourceDefinition>
+     */
+    private function inboxSources(array $config, int $defaultMaxAttempts): array
+    {
+        $value = $this->value($config, 'inbox.sources');
+
+        if (! is_array($value)) {
+            throw InvalidConfiguration::forKey('inbox.sources', 'must be an array of sources.');
+        }
+
+        $sources = [];
+
+        foreach ($value as $name => $entry) {
+            $name = (string) $name;
+            $source = SourceDefinition::fromConfig($name, $entry, $defaultMaxAttempts);
+
+            if ($source->verifier !== SourceDefinition::STANDARD_WEBHOOKS
+                && (! class_exists($source->verifier) || ! is_subclass_of($source->verifier, InboundSignatureVerifier::class))) {
+                throw InvalidConfiguration::forKey(
+                    "inbox.sources.{$name}.verifier",
+                    'use "'.SourceDefinition::STANDARD_WEBHOOKS.'" or the name of a class implementing '.InboundSignatureVerifier::class.'. There is no way to turn verification off.',
+                );
+            }
+
+            $secrets = is_array($entry) ? ($entry['secrets'] ?? []) : [];
+
+            if (! is_array($secrets) || array_filter($secrets, static fn (mixed $secret): bool => ! is_string($secret) || $secret === '') !== []) {
+                throw InvalidConfiguration::forKey("inbox.sources.{$name}.secrets", 'must be a list of non-empty strings.');
+            }
+
+            $sources[$name] = $source;
+        }
+
+        return $sources;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $config
+     * @param  list<string>  $sources
+     * @return array<string, array<string, class-string>>
+     */
+    private function processors(array $config, array $sources): array
+    {
+        $value = $this->value($config, 'inbox.processors');
+
+        if (! is_array($value)) {
+            throw InvalidConfiguration::forKey('inbox.processors', 'must be an array: [source => [event type or "*" => processor class]].');
+        }
+
+        $processors = [];
+
+        foreach ($value as $source => $routes) {
+            $source = (string) $source;
+
+            if (! in_array($source, $sources, true)) {
+                throw InvalidConfiguration::forKey("inbox.processors.{$source}", 'names a source that is not in inbox.sources.');
+            }
+
+            if (! is_array($routes)) {
+                throw InvalidConfiguration::forKey("inbox.processors.{$source}", 'must be an array of [event type or "*" => processor class].');
+            }
+
+            foreach ($routes as $eventType => $class) {
+                $eventType = (string) $eventType;
+
+                if (! is_string($class) || ! class_exists($class) || ! is_subclass_of($class, InboxProcessor::class)) {
+                    throw InvalidConfiguration::forKey("inbox.processors.{$source}.{$eventType}", 'must be the name of a class implementing '.InboxProcessor::class.'.');
+                }
+
+                $processors[$source][$eventType] = $class;
+            }
+        }
+
+        return $processors;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $config
+     */
+    private function inboxLockWait(array $config): int
+    {
+        $value = $this->value($config, 'inbox.mysql_lock_wait_timeout');
+
+        if ($value === null) {
+            return $this->integer($config, 'database.mysql.lock_wait_timeout', 1);
+        }
+
+        if (! is_int($value) || $value < 1) {
+            throw InvalidConfiguration::forKey('inbox.mysql_lock_wait_timeout', 'must be an integer of at least 1, or null to use database.mysql.lock_wait_timeout.');
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $config
+     */
+    private function routePrefix(array $config, string $key): string
+    {
+        $value = $this->value($config, $key);
+
+        // Several path segments are fine; what matters is that nothing in it is a route parameter or a trick.
+        if (! is_string($value) || preg_match('~\A[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\z~', $value) !== 1) {
+            throw InvalidConfiguration::forKey($key, 'must be a path such as "webhooks", without slashes at either end.');
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $config
+     * @return list<string>
+     */
+    private function middleware(array $config, string $key): array
+    {
+        $value = $this->value($config, $key);
+
+        if (! is_array($value) || ! array_is_list($value) || array_filter($value, static fn (mixed $entry): bool => ! is_string($entry) || $entry === '') !== []) {
+            throw InvalidConfiguration::forKey($key, 'must be a list of middleware names.');
+        }
+
+        /** @var list<string> $value */
+        return $value;
     }
 
     /**

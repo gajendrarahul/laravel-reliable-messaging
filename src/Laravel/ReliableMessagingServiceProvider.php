@@ -65,6 +65,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Security\IpRangePolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Security\Redactor;
 use Gajendrarahul\ReliableMessaging\Domain\Security\UrlPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Clock;
+use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidConfiguration;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\IdGenerator;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\ResponseClassifier;
@@ -148,6 +149,8 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->checkInboxSources();
+
         if ($this->app->runningInConsole()) {
             $this->publishes(
                 [self::configPath() => $this->app->configPath(self::CONFIG_KEY.'.php')],
@@ -165,6 +168,35 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 DiscardDeadLettersCommand::class,
                 PruneCommand::class,
             ]);
+        }
+    }
+
+    /**
+     * Configured inbox sources are checked when the application boots, so a mistake stops a
+     * deployment instead of surfacing as refused webhooks. An application with no sources is
+     * left alone.
+     */
+    private function checkInboxSources(): void
+    {
+        $sources = $this->app->make(Repository::class)->get(self::CONFIG_KEY.'.inbox.sources', []);
+
+        if (! is_array($sources) || $sources === []) {
+            return;
+        }
+
+        $settings = $this->app->make(Settings::class);
+        $provider = $this->app->make(InboundSecretProvider::class);
+
+        // A provider of the host's own may keep secrets anywhere, so only the default is checked.
+        if ($provider instanceof ConfigInboundSecretProvider) {
+            $missing = $provider->withoutSecrets(array_keys($settings->inboxSources));
+
+            if ($missing !== []) {
+                throw InvalidConfiguration::forKey(
+                    'inbox.sources.'.$missing[0].'.secrets',
+                    'is empty, so every request to this source would be refused. List its secrets, or bind your own '.InboundSecretProvider::class.'.',
+                );
+            }
         }
     }
 
@@ -232,7 +264,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             $app->make(Clock::class),
             $app->make(Settings::class)->signatureToleranceSeconds,
         ));
-        // The secrets of each source, from inbox.sources.{name}.secrets. The inbox (a later phase) validates the rest of a source.
+        // The secrets of each source, from inbox.sources.{name}.secrets. Boot checks the rest of a source (see checkInboxSources).
         $this->app->bind(InboundSecretProvider::class, static function (Application $app): InboundSecretProvider {
             $sources = $app->make(Repository::class)->get('reliable-messaging.inbox.sources', []);
             $secrets = [];
@@ -356,7 +388,6 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
         });
     }
 
-    /** What workers need. */
     private function registerDispatch(): void
     {
         $this->app->bind(AttemptRepository::class, DbAttemptRepository::class);
