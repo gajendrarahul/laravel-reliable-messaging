@@ -59,6 +59,39 @@ final class SeparateDbOperatorCommandsTest extends RetentionTestCase
         self::assertSame(1, $this->direct($server, 'b')->table('outbox_messages')->count());
     }
 
+    #[DataProvider('engines')]
+    public function test_status_reads_every_tenant_database_and_reports_a_broken_one(string $server): void
+    {
+        $this->tenantDatabases($server);
+
+        [$exit, $output] = $this->artisanCommand('outbox:status', ['--all-tenants' => true, '--json' => true, '--exact' => true]);
+
+        self::assertSame(0, $exit, $output);
+        $report = json_decode($output, true);
+        self::assertIsArray($report);
+        $tenants = (array) $report['tenants'];
+        self::assertSame(['a', 'b'], array_keys($tenants));
+        foreach ($tenants as $status) {
+            self::assertIsArray($status);
+            self::assertIsArray($status['dead_letters']);
+            self::assertSame(1, $status['dead_letters']['count']);
+        }
+
+        [, $output] = $this->artisanCommand('outbox:status', ['--tenant' => ['b'], '--json' => true]);
+        $report = json_decode($output, true);
+        self::assertIsArray($report);
+        self::assertSame(['b'], array_keys((array) $report['tenants']));
+
+        $this->direct($server, 'a')->getSchemaBuilder()->dropAllTables();
+        [$exit, $output] = $this->artisanCommand('outbox:status', ['--all-tenants' => true, '--json' => true]);
+
+        self::assertSame(1, $exit, $output);
+        $report = json_decode($output, true);
+        self::assertIsArray($report);
+        self::assertSame(['b'], array_keys((array) $report['tenants']));
+        self::assertSame(['a'], array_keys((array) $report['failed']));
+    }
+
     /** Two tenants, each with one old completed message and one dead letter. */
     private function tenantDatabases(string $server): void
     {

@@ -39,6 +39,7 @@ use Gajendrarahul\ReliableMessaging\Application\Recording\RecordingConnection;
 use Gajendrarahul\ReliableMessaging\Application\Retention\Pruner;
 use Gajendrarahul\ReliableMessaging\Application\Retry\BoundedRetryPolicy;
 use Gajendrarahul\ReliableMessaging\Application\Retry\ExponentialJitterRetryPolicy;
+use Gajendrarahul\ReliableMessaging\Application\Status\StatusReporter;
 use Gajendrarahul\ReliableMessaging\Contracts\AttemptRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\AuditLog;
 use Gajendrarahul\ReliableMessaging\Contracts\CircuitBreaker;
@@ -62,6 +63,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\RetryPolicy;
 use Gajendrarahul\ReliableMessaging\Contracts\SecretCipher;
 use Gajendrarahul\ReliableMessaging\Contracts\SecretGenerator;
 use Gajendrarahul\ReliableMessaging\Contracts\SignatureSigner;
+use Gajendrarahul\ReliableMessaging\Contracts\StatusReader;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantActivation;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantConnectionResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantContextResolver;
@@ -105,6 +107,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbDeliv
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbEndpointRepository;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbInboxRepository;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbMessageRepository;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbStatusReader;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Http\HttpTransportDriver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Id\RamseyIdGenerator;
@@ -129,6 +132,7 @@ use Gajendrarahul\ReliableMessaging\Laravel\Console\InboxDiscardDeadLettersComma
 use Gajendrarahul\ReliableMessaging\Laravel\Console\InboxPruneCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\InboxRetryDeadLettersCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\InboxWorkCommand;
+use Gajendrarahul\ReliableMessaging\Laravel\Console\OutboxStatusCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\OutboxWorkCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\PruneCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\RecoverExpiredCommand;
@@ -200,6 +204,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 RetryDeadLettersCommand::class,
                 DiscardDeadLettersCommand::class,
                 PruneCommand::class,
+                OutboxStatusCommand::class,
             ]);
         }
     }
@@ -729,6 +734,12 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $settings->maxConsecutiveInternalErrors,
             );
         });
+
+        $this->app->bind(StatusReader::class, DbStatusReader::class);
+        $this->app->bind(StatusReporter::class, static fn (Application $app): StatusReporter => new StatusReporter(
+            $app->make(DatabaseScopes::class),
+            $app->make(StatusReader::class),
+        ));
 
         $this->app->bind(DatabaseScopes::class, static function (Application $app): DatabaseScopes {
             $settings = $app->make(Settings::class);
