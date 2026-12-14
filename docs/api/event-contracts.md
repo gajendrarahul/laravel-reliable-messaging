@@ -22,7 +22,7 @@ LRM dispatches Laravel events through the `EventPublisher` contract. Events are 
 | `Outbox\DeliverySucceeded` | T4 committed with outcome `delivered` | messageId, deliveryId, endpointId, attempt, httpStatus, durationMs | P5 |
 | `Outbox\DeliveryAttemptFailed` | T4 committed with a failure outcome (fired before RetryScheduled or DeadLettered) | + failureClass, failureCode, httpStatus | P5 |
 | `Outbox\DeliveryRetryScheduled` | Delivery returned to `pending` after a failure | + nextAttemptAt, delaySeconds | P6 |
-| `Outbox\DeliveryDeadLettered` | Delivery entered `dead_lettered` | + reasonCode (why no more attempts: `attempts_exhausted`, `not_retryable`, or a host policy's own), attempts. The failure code is on the `DeliveryAttemptFailed` before it. | P6 |
+| `Outbox\DeliveryDeadLettered` | Delivery entered `dead_lettered` | + reasonCode (why no more attempts: `attempts_exhausted`, `not_retryable`, or a host policy's own), attempts, failureClass (how the last attempt failed). The failure code is on the `DeliveryAttemptFailed` before it. | P6 (failureClass: P10) |
 | `Outbox\DeliveryDeferred` | Delivery deferred (circuit, probe, endpoint disabled) | + reason, until | P9 |
 | `Outbox\DeliveryCancelled` | Endpoint archived (P3), or a dead letter discarded (P6) | + reason, actor | P3/P6 |
 | `Outbox\DeliveryReplayed` | Operator replay committed | + actor, reason, attemptBudget | P6 |
@@ -37,13 +37,41 @@ LRM dispatches Laravel events through the `EventPublisher` contract. Events are 
 | `Inbox\InboxMessageReceived` | T7 inserted a new row | inboxMessageId, source, eventType | P8 |
 | `Inbox\InboxDuplicateReceived` | T7 hit an existing key | inboxMessageId, source, duplicateCount | P8 |
 | `Inbox\InboxRequestRejected` | Verification, size or tenant failure (no row stored) | source, reason, httpStatus. **No** body or headers. | P8 |
-| `Inbox\InboxMessageProcessed` | T8 committed | inboxMessageId, processor, attempt, durationMs | P8 |
+| `Inbox\InboxMessageProcessed` | T8 committed | inboxMessageId, processor, attempt, durationMs, source | P8 (source: P10) |
 | `Inbox\InboxMessageSkipped` | No processor and policy is skip | inboxMessageId, eventType | P8 |
 | `Inbox\InboxProcessingFailed` | T9 committed | + failureClass, failureCode, nextAttemptAt? | P8 |
 | `Inbox\InboxMessageDeadLettered` | Entered `dead_lettered` | + reasonCode | P8 |
 | `Inbox\InboxMessageReplayed` | Operator replay | actor, reason | P8 |
 | `Worker\WorkerStarted` / `Worker\WorkerStopping` | Worker lifecycle | workerId, direction, options, reason | P4 |
 | `Worker\TenantSkipped` | Separate mode: tenant activation or tables failed | tenantId, reason, backoffSeconds | P4 |
+
+## Audit (P10)
+
+Every event is published once for each time it happens, after the transaction that caused it has committed. The test column names the test that asserts it. `EventsAfterCommitTest` and `InboxEventsAfterCommitTest` record the transaction level at the moment of each publish and require 0. `EventsNoForbiddenDataTest` checks that no event has a property that could carry a secret, a payload, a header, a URL or a response excerpt, and searches every event, log line and metric of a run for canary values.
+
+| Event | Published by | Test |
+|---|---|---|
+| `MessageRecorded` | `DbOutboxRecorder`, after the host's commit | `MessageRecordedAfterCommitTest`, `NestedTransactionAfterCommitTest` |
+| `DeliverySucceeded`, `MessageCompleted` | `AttemptCompletion` (T4), `SettlementEvents` | `EventsAfterCommitTest` |
+| `DeliveryAttemptFailed`, `DeliveryRetryScheduled`, `DeliveryDeadLettered`, `MessageDeadLettered` | `AttemptCompletion` (T4), `SettlementEvents` | `EventsAfterCommitTest` |
+| `DeliveryDeferred` | `CircuitGate`, `EndpointGate` | `EventsAfterCommitTest`, `EndpointGateTest` |
+| `DeliveryLeaseExpired` (and `DeliveryRetryScheduled`, `DeliveryDeadLettered` from recovery) | `LeaseRecovery` | `EventsAfterCommitTest` |
+| `StaleLeaseResultDiscarded` | `AttemptCompletion` | `EventsAfterCommitTest` |
+| `CircuitOpened`, `CircuitClosed` | `AttemptCompletion` (T4) | `EventsAfterCommitTest` |
+| `CircuitHalfOpened` | `CircuitGate`, after the probe's autocommit statement (I-75) | `EventsAfterCommitTest` |
+| `DeliveryCancelled` | `EndpointGate`, `DeadLetterManager`, `EndpointManager` | `ArchiveCancelsPendingTest`, `ArchivedEndpointCancelsTest`, `DiscardSettlesMessageTest` |
+| `DeliveryReplayed` | `DeadLetterManager` | `ReplayPreservesHistoryTest` |
+| `EndpointChanged` | `EndpointManager` | `EndpointCrudAuditTest` |
+| `InboxMessageReceived`, `InboxDuplicateReceived`, `InboxRequestRejected` | `InboxIngestor` | `InboxIngestTest` |
+| `InboxMessageProcessed`, `InboxProcessingFailed`, `InboxMessageDeadLettered`, `InboxMessageSkipped` | `InboxProcessorRunner`, `InboxLeaseRecovery` | `InboxEventsAfterCommitTest`, `InboxProcessingTransactionTest`, `InboxStaleLeaseTest` |
+| `InboxMessageReplayed` | `InboxDeadLetterManager` | `InboxCommandsTest` |
+| `WorkerStarted`, `WorkerStopping`, `TenantSkipped` | the workers | `OutboxWorkerTest`, `InboxWorkerTest`, `SeparateDbWorkerTest`, `SharedTenancyWorkerTest` |
+
+A listener that throws does not change anything that committed and is not called twice: `ListenerExceptionIsolationTest`. The line `messaging.listener_failed` is logged.
+
+**Toggle.** `observability.events.delivery_succeeded=false` stops `DeliverySucceeded` from being dispatched (the counters that mirror it are kept). Use it when a host has no listener and the volume matters.
+
+**Fields added in P10** (findings I-84, I-93): `DeliverySucceeded::endToEndSeconds` (seconds from recording to success), `DeliveryDeadLettered::failureClass`, `InboxMessageDeadLettered::failureClass` (how the last attempt failed) and `InboxMessageProcessed::source`. All four are nullable and last, so code that constructs these events keeps working.
 
 ## Subscribing
 

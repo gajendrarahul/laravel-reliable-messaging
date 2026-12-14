@@ -12,7 +12,7 @@
 | `deadLetters` | `deadLetters(): DeadLetterManager` | Outbound and inbound inspection, replay, discard | n/a |
 | `withContext` | `withContext(MessageContext $ctx, callable $callback): mixed` | Pushes a correlation and causation context for nested `record()` calls, and pops it in `finally` | n/a |
 | `context` | `context(): MessageContext` | Current context (a fresh correlation id if none) | n/a |
-| `fake` | `fake(): MessagingFake` | Swaps the recorder for an in-memory fake (tests) | n/a |
+| `fake` | `fake(): MessagingFake` | Binds an in-memory `OutboxRecorder` in the container (so injected recorders are faked too) and returns the `MessagingFake`. A second call starts again with nothing recorded. See [test-utilities](../testing/test-utilities.md) | n/a |
 | `assertRecorded` / `assertNotRecorded` / `assertRecordedTimes` / `assertNothingRecorded` | Available after `fake()` | PHPUnit assertions | `AssertionFailedError` |
 
 ### EndpointManager

@@ -269,11 +269,14 @@ interface InboxProcessor
 | `WorkerDatabase` | Check, configure, reconnect and close a worker's database session | `DbWorkerDatabase` |
 | `Tenancy\TenantActivation` | Run work with a tenant active | `TenantScope` |
 | `WakeupNotifier` | Best-effort worker wake-up: `notify()` after a commit, `wait()` while idle | `NullWakeupNotifier`, `RedisWakeupNotifier` |
-| `MetricsRecorder` | Counters, gauges, histograms | `NullMetricsRecorder`, `LogMetricsRecorder`, host adapters |
+| `MetricsRecorder` | Counters, gauges, histograms. LRM talks to it through `GuardedMetrics`, which enforces the [catalog](../observability/metrics.md) and catches exceptions | `NullMetricsRecorder`, `LogMetricsRecorder`, host adapters |
+| `HealthCheck` (internal) | One health check: `id()`, `run(HealthTarget): CheckResult` (finding I-78) | the classes of `Application\Observability\Health` |
+| `HealthProbe` (internal) | The read-only, bounded queries the checks need | `DbHealthProbe` |
+| `RedisPing` (internal) | Whether Redis answers | `RedisPingProbe` |
 | `SecretCipher` | Encrypt and decrypt endpoint secrets | `LaravelSecretCipher` |
 | `DnsResolver` | Resolve A/AAAA records. An empty list means the name does not exist; `DnsResolutionFailed` means no answer. | `SystemDnsResolver`, `StaticDnsResolver` (tests) |
 | `DestinationGuard` | Decide, before each attempt, whether a URL may be called and at which addresses | `SsrfGuard` |
-| `Clock` | In-process monotonic and wall time for durations | `SystemClock`, `FrozenClock` |
+| `Clock` | In-process monotonic and wall time for durations | `SystemClock`, `Testing\FrozenClock` |
 | `IdGenerator` | UUIDv7 / UUIDv4 | `RamseyIdGenerator`, `SequenceIdGenerator` (tests) |
 | `RandomSource` | Jitter | `SecureRandomSource`, `SeededRandomSource` |
 | `InboundSecretProvider` | Secrets for a source and a tenant: `secretsFor(SourceDefinition, TenantContext): InboundSecrets` | `ConfigInboundSecretProvider` (hosts may bind their own for per-tenant secrets) |

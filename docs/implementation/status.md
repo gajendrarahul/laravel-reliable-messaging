@@ -1,6 +1,6 @@
 # Where the work stands
 
-Last updated: 2026-12-14 (Phase 9 implemented, not committed, waiting for review).
+Last updated: 2026-12-14 (Phase 9 pushed; Phase 10 committed locally in nine commits, not pushed, waiting for review).
 
 ## Done
 
@@ -15,17 +15,22 @@ Last updated: 2026-12-14 (Phase 9 implemented, not committed, waiting for review
 | 6: Retries and dead letters | approved, pushed, CI passed | [phase-06](reports/phase-06-report.md) |
 | 7: Security | approved, pushed, CI passed | [phase-07](reports/phase-07-report.md) |
 | 8: Inbox | approved, pushed, CI passed | [phase-08](reports/phase-08-report.md) |
-| 9: Circuit breaker and `outbox:status` | **implemented, not committed, waiting for review** | [phase-09](reports/phase-09-report.md) |
+| 9: Circuit breaker and `outbox:status` | pushed (`15cc07e..0a8219c`, five commits, each passed `composer ci`) | [phase-09](reports/phase-09-report.md) |
+| 10: Observability and developer experience | **committed locally (nine commits), not pushed, waiting for review** | [phase-10](reports/phase-10-report.md) |
 
-## Next: review Phase 9, then Phase 10 after the maintainer approves it
+## Next: review Phase 10, then Phase 11 after the maintainer approves it
 
-**Phase 9 is in the working tree and nothing is committed.** `composer ci` is green (PHP 8.6, `pgsql18`, `mysql84`: 2213 tests, 15 skipped). It has not been run on PHP 8.3, 8.4 or 8.5, or on `pgsql15` and `mysql9`. The report has a suggested split into five commits; each should pass `composer ci` by itself before it is committed. Open questions for the maintainer: OD-04 (not built, so deferral is unbounded), OD-22 (`--metrics` is refused until Phase 10) and I-71 to I-77.
+**Phase 10 is committed on `main` in nine commits (`feat: add the metrics contract...` to `docs: add the Phase 10 report...`) and not pushed.** Each commit passed `composer ci` on its own (PHP 8.6, `pgsql18`, `mysql84`; the last has 2409 tests, 15 skipped). It has not been run on PHP 8.3, 8.4 or 8.5, or on `pgsql15` and `mysql9`. Commit as the repository owner, with no AI trailer. A review of the diff (`/code-review high`) found eight things, all fixed or documented (I-92 to I-97).
+
+Phase 9 (circuit breaker, `outbox:status`) is pushed (`0a8219c`). Phase 10 added metrics, structured logging, `messaging:health`, `Messaging::fake()` and the test utilities, the correlation middleware and the Octane checks. Recorded decisions: I-78 to I-97, OD-22 (resolved) and OD-23.
+
+Not done in Phase 10: PHP 8.3 to 8.5, the older database servers, Redis and Toxiproxy tests, an Infection run (`/code-review high` was run on the diff). `HealthCostTest` runs 100,000 rows by default; set `LRM_TEST_HEALTH_ROWS=1000000` for the full size (15 to 18 ms measured).
 
 Phase 8 (inbox) is approved and pushed (`0efeb79`, CI passed on PHP 8.3 and 8.5 with `pgsql18` and `mysql84`).
 
-Not done in Phase 8, on purpose: `InboundRequestFactoryTest` as a separate unit test (the factory is used by every HTTP test and by the canary test), and the security health checks (P10). Recorded decisions: OD-21, I-66 to I-70.
+Recorded decisions of Phase 8: OD-21, I-66 to I-70. `InboxRequestFactoryTest` and the security health checks came in Phase 10.
 
-The package no longer has an interim guard. What remains before a release: the security health checks (P10), then the later phases.
+The package no longer has an interim guard. What remains before a release: the later phases (P11 production hardening, P12 release).
 
 The nightly run on `main` failed on PHP 8.5 with the lowest dependencies, because `orchestra/testbench-core` 10.0.0 uses a constant PHP 8.5 deprecates. Fixed in `phpunit.xml.dist` (`ignoreIndirectDeprecations`, commit `cd498d4`, pushed).
 
@@ -38,9 +43,9 @@ On this machine (WSL, Docker Desktop style networking) the Toxiproxy container i
 ## Waiting on the maintainer
 
 - OD-02: which license.
-- OD-04: how long a delivery may keep being deferred (Phase 9 did not build it).
+- OD-04: how long a delivery may keep being deferred (not built; `outbox.deferred_age` is INFO until it is decided).
 - I-48: whether to list `guzzlehttp/psr7` and `psr/http-message` in `composer.json` (needs an ADR).
-- Review of choices made during implementation: OD-22 (P9), OD-10, OD-12, OD-14, OD-15, OD-17, OD-18, OD-19 and OD-20 in [open-decisions](../architecture/open-decisions.md).
+- Review of choices made during implementation: OD-23 (P10), OD-10, OD-12, OD-14, OD-15, OD-17, OD-18, OD-19 and OD-20 in [open-decisions](../architecture/open-decisions.md).
 
 ## Setting up another machine
 

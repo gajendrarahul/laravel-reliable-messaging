@@ -63,9 +63,9 @@ Also `--actor=` (default `cli:<OS user>`, written to the audit log) and `--json`
 ## outbox:status (P9, done)
 
 **Purpose:** a read-only operational snapshot.
-Options: `--tenant=` / `--all-tenants`, `--endpoint=` (id or name; tenant required), `--json`, `--exact` (exact terminal counts on MySQL), `--metrics` (push backlog gauges to the bound `MetricsRecorder`, see [metrics](../observability/metrics.md#backlogcollector)).
+Options: `--tenant=` / `--all-tenants`, `--endpoint=` (id or name; tenant required), `--json`, `--exact` (exact terminal counts on MySQL), `--metrics` (sets the backlog gauges of [metrics](../observability/metrics.md#backlog-gauges) from this report, totals over the tenants it covers, for recorders that push; in `separate` mode this is how the gauges are set, OD-23). Refused with exit 2 together with `--endpoint` or `--tenant`: the gauges are totals).
 **Output (per tenant or global):** counts by delivery status; oldest pending age (`db_now - min(available_at)` for eligible rows); the in-flight count and how many have expired leases; dead letters (count, oldest); circuits by state with the endpoint names of the open ones; deferred deliveries with the oldest deferral age (OD-04); messages by status; inbox counts by status.
-**Exit:** 0. 1 on a database error. 2 on bad options (including `--metrics` until Phase 10, OD-22, and an unknown `--endpoint`). 3 when the capability check fails.
+**Exit:** 0. 1 on a database error. 2 on bad options (including an unknown `--endpoint`). 3 when the capability check fails.
 **JSON:** `{tenants: {<id>: {deliveries, oldest_pending_age_seconds, in_flight: {count, lease_expired}, dead_letters: {count, oldest_age_seconds}, circuits: {by_state, unhealthy_endpoints}, deferred: {count, oldest_age_seconds}, messages, inbox}}, estimated_finished, failed}`. With `--endpoint`, `messages` and `inbox` are left out. See consistency-review I-76 and I-77.
 **Safety:** read-only. Uses only indexed queries (partial indexes on PostgreSQL). On MySQL, `COUNT(*)` on `delivered` rows can be slow on huge tables, so terminal states are reported as `≥ N` estimates from `information_schema` unless `--exact` is given.
 
@@ -100,10 +100,11 @@ The same as the outbox version, with filters `--source=`, `--event-type=`, `--fa
 
 `inbox:prune`: `--processed-days=` (default `retention.inbox_processed_days` = 30). Deletes `processed`/`skipped` rows and their attempts. **Warning, printed every run:** after pruning, a re-sent duplicate with the same idempotency key is accepted and processed again. Retention must exceed the sender's retry horizon.
 
-## messaging:health (P10)
+## messaging:health (P10, done)
 
-**Purpose:** a monitoring probe.
-Options: `--json`, `--tenant=` / `--all-tenants`, `--profile=full|inbox` (default full; `inbox` runs only the readiness checks for web nodes), `--tenant-timeout=` (default 5 s per tenant; an overrun gives UNKNOWN), `--max-backlog-age=` (default 300 s), `--max-dead-letters=` (default 0, which gives WARNING if exceeded), `--max-open-circuits=` (default 0, WARNING).
-**Checks:** database reachable (CRITICAL); capability check (CRITICAL); claim indexes present (CRITICAL); writable primary (CRITICAL); migrations applied (CRITICAL); oldest pending age (WARNING / CRITICAL at 2×); dead-letter count (WARNING); open circuits (WARNING); expired leases older than 5 × recovery interval (WARNING, a sign that no recovery is running); Redis reachable if enabled (WARNING only, never CRITICAL, ADR-016); proxy-delegated SSRF (WARNING); uncertified database version (WARNING); secrets decryptable for a sample of endpoints (CRITICAL on failure).
-**Exit:** 0/1/2/3 (OK/WARNING/CRITICAL/UNKNOWN). Separate mode with `--all-tenants`: the worst status across tenants, with a per-tenant breakdown in JSON.
-**Safety:** read-only. Bounded per tenant to under 1 s of database time (queries use LIMIT or indexes only).
+**Purpose:** a monitoring probe. Read-only.
+Options: `--json`, `--tenant=` / `--all-tenants`, `--profile=full|inbox` (default full; `inbox` runs only the readiness checks of a web node: reachable, writable, migrated), `--tenant-timeout=` (default 5 s per tenant; once a tenant has used its time, the checks that are left are not run and the tenant is UNKNOWN), `--max-backlog-age=` (default 300 s; WARNING over it, CRITICAL over twice it), `--max-dead-letters=` (default 0; WARNING when more), `--max-open-circuits=` (default 0; WARNING when more), `--recovery-interval=` (default 30; a lease that has been expired for more than five times this is reported, because nothing is recovering it).
+**Checks:** the list and the severities are in [health-checks](../observability/health-checks.md). The report never contains a secret, a URL, an error message from the database or a stack trace; a failure is named by its exception class.
+**Output:** text by default; `--json` prints the report of the health-checks document.
+**Exit:** (a tenant asked for with `--tenant` that does not exist in `separate` mode is UNKNOWN, exit 3) 0 OK (INFO counts as OK), 1 WARNING, 2 CRITICAL, 3 UNKNOWN. Bad options also exit 3: a probe that could not run has not found the system healthy. A database that does not answer is CRITICAL (exit 2) and the other database checks are not run. In `separate` mode the exit code is the worst status across tenants, and the JSON has a breakdown per tenant. In `shared` mode a tenant must be chosen with `--tenant` or `--all-tenants`; `--all-tenants` judges the whole database as one entry, `--tenant` judges each tenant named on its own rows.
+**Safety:** read-only. Every query uses an index or a limit and carries a server-side time limit. Measured on a table of 1,000,000 finished rows: 16 to 18 ms for the whole command on PostgreSQL 18 and MySQL 8.4 (`HealthCostTest`).

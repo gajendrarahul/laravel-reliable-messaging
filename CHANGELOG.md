@@ -34,6 +34,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `StandardWebhooksVerifier`, the `InboundSignatureVerifier` and `InboundSecretProvider` contracts, and `InboundSecret`, for the inbox of a later phase.
 - The redactor also removes credentials written as `token=...`, `password: ...` or in a URL's user info, and the key bytes of a secret.
 - Phase 8: the inbox. A route receives signed webhooks (`POST /{prefix}[/{tenant}]/{source}`), verifies them, stores each one once by idempotency key and answers 202 only after the commit. `inbox:work` runs your `InboxProcessor` classes inside one transaction with the "processed" mark, so a crash leaves nothing half done. Failed messages retry, then dead-letter; `inbox:retry-dead-letters`, `inbox:discard-dead-letters`, `inbox:prune` and `outbox:recover-expired --target=inbox` manage them. `InboxRequestFactory` signs requests in tests. Events: `InboxMessageReceived`, `InboxDuplicateReceived`, `InboxRequestRejected`, `InboxMessageProcessed`, `InboxMessageSkipped`, `InboxProcessingFailed`, `InboxMessageDeadLettered`, `InboxMessageReplayed`.
+- Phase 10: observability. A `MetricsRecorder` contract with a fixed catalog of metrics and labels (`observability.metrics_recorder`; a null recorder by default, and a log recorder). Every event is counted, backlog and circuit gauges are set by the workers or by `outbox:status --metrics`, and a recorder that throws never breaks a delivery.
+- Structured logs: every `messaging.*` line has the standard context keys, and secrets, payloads and headers are removed from log context. `observability.log_level=info` makes successful deliveries visible.
+- `messaging:health`: read-only checks for a database, the schema, clock skew, backlog age, expired leases, dead letters, deferrals, open circuits, secrets and Redis, with exit codes 0, 1, 2 and 3 and a JSON report. Measured at 16 to 18 ms with a million finished rows.
+- `messaging.correlation` middleware: one correlation id per request, taken from `X-Correlation-Id` only when `observability.trust_incoming_correlation` is on.
+- Test helpers: `Messaging::fake()` with `assertRecorded`, `assertNotRecorded`, `assertRecordedTimes` and `assertNothingRecorded`, `Testing\InboxRequestFactory`, `Testing\FrozenClock` and `Testing\FakeTransport`; see docs/testing/test-utilities.md.
+- `DeliveryDeadLettered::failureClass`, `InboxMessageDeadLettered::failureClass` and `InboxMessageProcessed::source` (nullable, last).
+- `observability.events.delivery_succeeded=false` stops `DeliverySucceeded` from being dispatched.
 
 ### Removed
 

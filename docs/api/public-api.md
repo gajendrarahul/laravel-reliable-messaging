@@ -82,6 +82,8 @@ Messaging::fake();
 Messaging::assertRecorded(OrderPlaced::class, fn (OrderPlaced $e) => $e->aggregateId() === '42');
 ```
 
+The test classes (`Messaging::fake()`, `Testing\FakeTransport`, `Testing\InboxRequestFactory`, `Testing\FrozenClock`) are described in [test-utilities](../testing/test-utilities.md). The route middleware alias `messaging.correlation` starts a correlation context for a request and sends `X-Correlation-Id` back.
+
 ## Configuration keys (top level)
 
 | Key | Purpose |
