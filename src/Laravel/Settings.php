@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Laravel;
 
+use Gajendrarahul\ReliableMessaging\Domain\Circuit\CircuitSettings;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\SourceDefinition;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\UnhandledEventPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
@@ -87,5 +88,6 @@ final readonly class Settings
         public array $inboxSources,
         public array $inboxProcessors,
         public int $retentionInboxProcessedDays,
+        public CircuitSettings $circuit,
     ) {}
 }

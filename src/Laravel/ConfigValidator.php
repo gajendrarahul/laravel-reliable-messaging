@@ -9,6 +9,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\InboxProcessor;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantConnectionResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantContextResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantDatabaseManager;
+use Gajendrarahul\ReliableMessaging\Domain\Circuit\CircuitSettings;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\SourceDefinition;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\UnhandledEventPolicy;
@@ -127,6 +128,8 @@ final class ConfigValidator
             throw InvalidConfiguration::forKey('delivery.poll_max_sleep_ms', 'must not be smaller than delivery.poll_min_sleep_ms.');
         }
 
+        $circuit = $this->circuit($config, $leaseSeconds);
+
         $allowedCidrs = $this->cidrs($config, 'security.allowed_cidrs');
         $extraBlockedCidrs = $this->cidrs($config, 'security.extra_blocked_cidrs');
 
@@ -206,6 +209,7 @@ final class ConfigValidator
             inboxSources: $sources,
             inboxProcessors: $this->processors($config, array_keys($sources)),
             retentionInboxProcessedDays: $this->integer($config, 'retention.inbox_processed_days', 0),
+            circuit: $circuit,
             redisEnabled: $this->boolean($config, 'redis.enabled'),
             redisConnection: $this->text($config, 'redis.connection'),
             redisKeyPrefix: $this->text($config, 'redis.key_prefix'),
@@ -342,6 +346,33 @@ final class ConfigValidator
 
         /** @var list<string> $value */
         return $value;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $config
+     */
+    private function circuit(array $config, int $leaseSeconds): CircuitSettings
+    {
+        $threshold = $this->integer($config, 'circuit_breaker.failure_threshold', 1);
+        $open = $this->delay($config, 'circuit_breaker.open_seconds', 1);
+        $maxOpen = $this->delay($config, 'circuit_breaker.max_open_seconds', 1);
+
+        if ($maxOpen < $open) {
+            throw InvalidConfiguration::forKey('circuit_breaker.max_open_seconds', 'must not be smaller than circuit_breaker.open_seconds.');
+        }
+
+        // null means the probe may take as long as any delivery.
+        $probeLease = $this->value($config, 'circuit_breaker.probe_lease_seconds') === null
+            ? $leaseSeconds
+            : $this->integer($config, 'circuit_breaker.probe_lease_seconds', 1);
+
+        return new CircuitSettings(
+            $this->boolean($config, 'circuit_breaker.enabled'),
+            $threshold,
+            $open,
+            $maxOpen,
+            $probeLease,
+        );
     }
 
     /**

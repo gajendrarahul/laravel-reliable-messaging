@@ -15,11 +15,13 @@ final readonly class CircuitDecision
         public ?DeferReason $reason,
         /** set when this delivery is the single test request to a broken endpoint */
         public ?string $probeToken,
+        /** The failure count seen when it was allowed; a success only writes if this was above zero. */
+        public int $consecutiveFailures = 0,
     ) {}
 
-    public static function allow(): self
+    public static function allow(int $consecutiveFailures = 0): self
     {
-        return new self(null, null, null);
+        return new self(null, null, null, $consecutiveFailures);
     }
 
     public static function probe(string $token): self
