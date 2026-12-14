@@ -57,6 +57,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\InboundSignatureVerifier;
 use Gajendrarahul\ReliableMessaging\Contracts\InboxRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageSerializer;
+use Gajendrarahul\ReliableMessaging\Contracts\MetricsRecorder;
 use Gajendrarahul\ReliableMessaging\Contracts\OutboxRecorder;
 use Gajendrarahul\ReliableMessaging\Contracts\RandomSource;
 use Gajendrarahul\ReliableMessaging\Contracts\RetryPolicy;
@@ -111,6 +112,8 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbStatu
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Http\HttpTransportDriver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Id\RamseyIdGenerator;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Observability\GuardedMetrics;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Observability\NullMetricsRecorder;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Random\SecureRandomSource;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Redis\RedisWakeupNotifier;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\ConfigInboundSecretProvider;
@@ -274,7 +277,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
         $this->app->bind(ServerInfoProvider::class, DbServerInfoProvider::class);
         $this->app->singleton(IdGenerator::class, RamseyIdGenerator::class);
         $this->app->singleton(Clock::class, SystemClock::class);
-        $this->app->bind(EventPublisher::class, LaravelEventPublisher::class);
+        $this->registerObservability();
 
         $this->app->bind(TransactionRunner::class, static function (Application $app): TransactionRunner {
             $settings = $app->make(Settings::class);
@@ -339,6 +342,23 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $settings->leaseSafetyMargin,
             );
         });
+    }
+
+    private function registerObservability(): void
+    {
+        $this->app->singleton(MetricsRecorder::class, static function (Application $app): MetricsRecorder {
+            $settings = $app->make(Settings::class)->observability;
+            $class = $settings->metricsRecorder;
+
+            return new GuardedMetrics(
+                $class === null ? new NullMetricsRecorder : $app->make($class),
+                $app->make(LoggerInterface::class),
+                $app->make(Clock::class),
+                $settings->eventTypeLabel,
+            );
+        });
+
+        $this->app->bind(EventPublisher::class, LaravelEventPublisher::class);
     }
 
     private function registerRecording(): void

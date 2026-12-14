@@ -7,6 +7,7 @@ namespace Gajendrarahul\ReliableMessaging\Laravel;
 use Gajendrarahul\ReliableMessaging\Domain\Circuit\CircuitSettings;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\SourceDefinition;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\UnhandledEventPolicy;
+use Gajendrarahul\ReliableMessaging\Domain\Observability\ObservabilitySettings;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
 
@@ -89,5 +90,6 @@ final readonly class Settings
         public array $inboxProcessors,
         public int $retentionInboxProcessedDays,
         public CircuitSettings $circuit,
+        public ObservabilitySettings $observability,
     ) {}
 }

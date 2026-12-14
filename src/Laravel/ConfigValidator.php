@@ -6,6 +6,7 @@ namespace Gajendrarahul\ReliableMessaging\Laravel;
 
 use Gajendrarahul\ReliableMessaging\Contracts\InboundSignatureVerifier;
 use Gajendrarahul\ReliableMessaging\Contracts\InboxProcessor;
+use Gajendrarahul\ReliableMessaging\Contracts\MetricsRecorder;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantConnectionResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantContextResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantDatabaseManager;
@@ -13,6 +14,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Circuit\CircuitSettings;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\SourceDefinition;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\UnhandledEventPolicy;
+use Gajendrarahul\ReliableMessaging\Domain\Observability\ObservabilitySettings;
 use Gajendrarahul\ReliableMessaging\Domain\Security\IpRangePolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidConfiguration;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
@@ -129,6 +131,7 @@ final class ConfigValidator
         }
 
         $circuit = $this->circuit($config, $leaseSeconds);
+        $observability = $this->observability($config);
 
         $allowedCidrs = $this->cidrs($config, 'security.allowed_cidrs');
         $extraBlockedCidrs = $this->cidrs($config, 'security.extra_blocked_cidrs');
@@ -210,6 +213,7 @@ final class ConfigValidator
             inboxProcessors: $this->processors($config, array_keys($sources)),
             retentionInboxProcessedDays: $this->integer($config, 'retention.inbox_processed_days', 0),
             circuit: $circuit,
+            observability: $observability,
             redisEnabled: $this->boolean($config, 'redis.enabled'),
             redisConnection: $this->text($config, 'redis.connection'),
             redisKeyPrefix: $this->text($config, 'redis.key_prefix'),
@@ -346,6 +350,40 @@ final class ConfigValidator
 
         /** @var list<string> $value */
         return $value;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $config
+     */
+    private function observability(array $config): ObservabilitySettings
+    {
+        $channel = $this->value($config, 'observability.log_channel');
+
+        if ($channel !== null && (! is_string($channel) || $channel === '')) {
+            throw InvalidConfiguration::forKey('observability.log_channel', 'must be a log channel name, or null for the default.');
+        }
+
+        $level = $this->value($config, 'observability.log_level');
+
+        if ($level !== 'debug' && $level !== 'info') {
+            throw InvalidConfiguration::forKey('observability.log_level', 'must be "debug" or "info".');
+        }
+
+        $eventType = $this->value($config, 'observability.metric_labels.event_type');
+
+        if (! is_bool($eventType)) {
+            throw InvalidConfiguration::forKey('observability.metric_labels.event_type', 'must be true or false.');
+        }
+
+        return new ObservabilitySettings(
+            $channel,
+            $level === 'info',
+            $this->implementation($config, 'observability.metrics_recorder', MetricsRecorder::class),
+            $this->integer($config, 'observability.backlog_collect_interval_seconds', 1),
+            $eventType,
+            $this->boolean($config, 'observability.events.delivery_succeeded'),
+            $this->boolean($config, 'observability.trust_incoming_correlation'),
+        );
     }
 
     /**
