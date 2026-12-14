@@ -1,6 +1,6 @@
 # Where the work stands
 
-Last updated: 2026-12-13 (Phase 8 approved, pushed, CI passed).
+Last updated: 2026-12-14 (Phase 9 implemented, not committed, waiting for review).
 
 ## Done
 
@@ -15,12 +15,13 @@ Last updated: 2026-12-13 (Phase 8 approved, pushed, CI passed).
 | 6: Retries and dead letters | approved, pushed, CI passed | [phase-06](reports/phase-06-report.md) |
 | 7: Security | approved, pushed, CI passed | [phase-07](reports/phase-07-report.md) |
 | 8: Inbox | approved, pushed, CI passed | [phase-08](reports/phase-08-report.md) |
+| 9: Circuit breaker and `outbox:status` | **implemented, not committed, waiting for review** | [phase-09](reports/phase-09-report.md) |
 
-## Next: Phase 9, after the maintainer approves it
+## Next: review Phase 9, then Phase 10 after the maintainer approves it
 
-Phase 7 is pushed and CI passed on `cd45948`. **Phase 8 (inbox) is approved and pushed as seven commits on top of it (`0efeb79`), and CI passed.** Each commit passed pint, PHPStan level 9, deptrac and the whole suite on `pgsql18` and `mysql84` on its own (1860, 1926, 2006, 2052, 2068 and 2074 tests; the last is also the final state). PHP 8.3 was run on the final state only: the two known `TimeoutTest` failures, nothing else (see the [report](reports/phase-08-report.md)).
+**Phase 9 is in the working tree and nothing is committed.** `composer ci` is green (PHP 8.6, `pgsql18`, `mysql84`: 2213 tests, 15 skipped). It has not been run on PHP 8.3, 8.4 or 8.5, or on `pgsql15` and `mysql9`. The report has a suggested split into five commits; each should pass `composer ci` by itself before it is committed. Open questions for the maintainer: OD-04 (not built, so deferral is unbounded), OD-22 (`--metrics` is refused until Phase 10) and I-71 to I-77.
 
-CI on `0efeb79` passed: static analysis on PHP 8.3, and the test jobs on PHP 8.3 and 8.5, Laravel 12 and 13, `pgsql18` and `mysql84`. That run had no `pgsql15` or `mysql9` jobs, and the Domain mutation job did not run, so those are still untested. The `TimeoutTest` failure seen locally on PHP 8.3 did not happen in CI. Wait for the maintainer before starting Phase 9.
+Phase 8 (inbox) is approved and pushed (`0efeb79`, CI passed on PHP 8.3 and 8.5 with `pgsql18` and `mysql84`).
 
 Not done in Phase 8, on purpose: `InboundRequestFactoryTest` as a separate unit test (the factory is used by every HTTP test and by the canary test), and the security health checks (P10). Recorded decisions: OD-21, I-66 to I-70.
 
@@ -32,12 +33,14 @@ Known issue, not fixed: with a new libcurl (seen with 8.23, not with 8.5 or 8.18
 
 Before finishing a phase, run the whole suite on PHP 8.3 too; it failed there once after Phase 5.
 
+On this machine (WSL, Docker Desktop style networking) the Toxiproxy container is not reachable, so `NetworkFaultTest` errors when `LRM_TEST_TOXIPROXY_PORT` is set. Leave it unset to skip those tests. The `redis` PHP extension is not installed, so the Redis tests skip.
+
 ## Waiting on the maintainer
 
 - OD-02: which license.
-- OD-04: how long a delivery may keep being deferred.
+- OD-04: how long a delivery may keep being deferred (Phase 9 did not build it).
 - I-48: whether to list `guzzlehttp/psr7` and `psr/http-message` in `composer.json` (needs an ADR).
-- Review of choices made during implementation: OD-10, OD-12, OD-14, OD-15, OD-17, OD-18, OD-19 and OD-20 in [open-decisions](../architecture/open-decisions.md).
+- Review of choices made during implementation: OD-22 (P9), OD-10, OD-12, OD-14, OD-15, OD-17, OD-18, OD-19 and OD-20 in [open-decisions](../architecture/open-decisions.md).
 
 ## Setting up another machine
 

@@ -159,11 +159,11 @@ interface CircuitBreaker
 {
     /** Conditional-update based; never blocks. */
     public function acquire(TenantContext $t, EndpointId $endpoint): CircuitDecision; // allow() | probe(string token) | defer(int seconds, DeferReason)
-    /** Called INSIDE T4 (after delivery update, before settle) per global lock order. */
-    public function recordOutcome(TenantContext $t, EndpointId $endpoint, CircuitDecision $decision, AttemptOutcome $outcome): ?CircuitTransition;
+    /** Called INSIDE T4 (after delivery update, before settle) per global lock order. Returns the change, if any, for the caller to raise as an event after commit. */
+    public function recordOutcome(TenantContext $t, EndpointId $endpoint, CircuitDecision $decision, AttemptOutcome $outcome, ?string $failureCode = null): ?CircuitChange;
 }
 ```
-Errors: database errors propagate. If the breaker row is missing, `acquire` upserts it and returns `Allow`. Until P9, `NoopCircuitBreaker` always allows.
+Errors: database errors propagate. If the breaker row is missing, `acquire` upserts it and returns `Allow`. `NoopCircuitBreaker` always allows and is used when `circuit_breaker.enabled` is false. See consistency-review I-71 for why the failure code and `CircuitChange` were added.
 
 ## SignatureSigner (public, rule c; one implementation in v1 but host-replaceable for alternate schemes)
 

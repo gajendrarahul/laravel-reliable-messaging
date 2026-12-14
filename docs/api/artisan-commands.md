@@ -60,12 +60,13 @@ Also `--actor=` (default `cli:<OS user>`, written to the audit log) and `--json`
 **Exit:** 0. 2 on bad options. 3 when the capability check fails. 1 on a database error, or when a tenant could not be recovered.
 **Safety:** idempotent and concurrency-safe (SKIP LOCKED). Recommended schedule: every minute with `->withoutOverlapping()`. Overlap protection is not needed for correctness.
 
-## outbox:status (P9)
+## outbox:status (P9, done)
 
 **Purpose:** a read-only operational snapshot.
 Options: `--tenant=` / `--all-tenants`, `--endpoint=` (id or name; tenant required), `--json`, `--exact` (exact terminal counts on MySQL), `--metrics` (push backlog gauges to the bound `MetricsRecorder`, see [metrics](../observability/metrics.md#backlogcollector)).
 **Output (per tenant or global):** counts by delivery status; oldest pending age (`db_now - min(available_at)` for eligible rows); the in-flight count and how many have expired leases; dead letters (count, oldest); circuits by state with the endpoint names of the open ones; deferred deliveries with the oldest deferral age (OD-04); messages by status; inbox counts by status.
-**Exit:** 0. 1 on a database error.
+**Exit:** 0. 1 on a database error. 2 on bad options (including `--metrics` until Phase 10, OD-22, and an unknown `--endpoint`). 3 when the capability check fails.
+**JSON:** `{tenants: {<id>: {deliveries, oldest_pending_age_seconds, in_flight: {count, lease_expired}, dead_letters: {count, oldest_age_seconds}, circuits: {by_state, unhealthy_endpoints}, deferred: {count, oldest_age_seconds}, messages, inbox}}, estimated_finished, failed}`. With `--endpoint`, `messages` and `inbox` are left out. See consistency-review I-76 and I-77.
 **Safety:** read-only. Uses only indexed queries (partial indexes on PostgreSQL). On MySQL, `COUNT(*)` on `delivered` rows can be slow on huge tables, so terminal states are reported as `≥ N` estimates from `information_schema` unless `--exact` is given.
 
 ## outbox:retry-dead-letters (P6)

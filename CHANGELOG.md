@@ -38,3 +38,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Removed
 
 - Laravel 11 support, before the first release: its security support has ended and Composer refuses to install it by default.
+- Phase 9: each endpoint has a circuit breaker. After five failures in a row (network errors, timeouts, 5xx, 408, 425, 429) the circuit opens and deliveries to that endpoint wait without using an attempt. After a cooldown (60 s, doubling to 900 s) one delivery goes through as a probe, and a success, or a permanent 4xx, closes the circuit. A healthy endpoint causes no writes to the breaker table. Events `CircuitOpened`, `CircuitHalfOpened`, `CircuitClosed` and `DeliveryDeferred`. The command `outbox:status` shows the backlog, dead letters, circuits and deferrals.

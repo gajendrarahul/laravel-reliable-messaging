@@ -75,3 +75,10 @@ UPDATE outbox_circuit_breakers
 - `ProbeExclusivityTest`: 16 processes race to acquire on an open circuit past `next_probe_at`. Exactly 1 AllowProbe.
 - `DeferralNoAttemptTest`: 100 deliveries to a dead endpoint. After the circuit opens, only probe deliveries have attempt_count > their pre-open values.
 - `HealthyEndpointNoWritesTest`: 1,000 successful deliveries produce 0 UPDATEs on `outbox_circuit_breakers` (query log).
+
+## Implementation notes (P9)
+
+- `CircuitTransitions` (pure) is the state machine; `DbCircuitBreaker` stores what it decides. The probe is won with the conditional UPDATE above, and a failure or probe outcome is recorded with a locking read followed by one write (consistency-review I-74).
+- A healthy delivery costs one SELECT in `acquire` and nothing in T4 (I-73).
+- Open circuits defer for `max(1, next_probe_at - now)` seconds, half-open ones for `max(5, remaining probe lease)`, plus 0 to 5 seconds of jitter (I-72).
+
