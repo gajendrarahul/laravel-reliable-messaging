@@ -1,6 +1,6 @@
 # Where the work stands
 
-Last updated: 2026-12-14 (Phase 9 pushed; Phase 10 committed locally in nine commits, not pushed, waiting for review).
+Last updated: 2026-12-14 (Phase 9 pushed; Phase 10 pushed, waiting for review).
 
 ## Done
 
@@ -16,11 +16,11 @@ Last updated: 2026-12-14 (Phase 9 pushed; Phase 10 committed locally in nine com
 | 7: Security | approved, pushed, CI passed | [phase-07](reports/phase-07-report.md) |
 | 8: Inbox | approved, pushed, CI passed | [phase-08](reports/phase-08-report.md) |
 | 9: Circuit breaker and `outbox:status` | pushed (`15cc07e..0a8219c`, five commits, each passed `composer ci`) | [phase-09](reports/phase-09-report.md) |
-| 10: Observability and developer experience | **committed locally (nine commits), not pushed, waiting for review** | [phase-10](reports/phase-10-report.md) |
+| 10: Observability and developer experience | pushed (`0a8219c..c359d6b`, nine commits, each passed `composer ci`), **waiting for review** | [phase-10](reports/phase-10-report.md) |
 
 ## Next: review Phase 10, then Phase 11 after the maintainer approves it
 
-**Phase 10 is committed on `main` in nine commits (`feat: add the metrics contract...` to `docs: add the Phase 10 report...`) and not pushed.** Each commit passed `composer ci` on its own (PHP 8.6, `pgsql18`, `mysql84`; the last has 2409 tests, 15 skipped). It has not been run on PHP 8.3, 8.4 or 8.5, or on `pgsql15` and `mysql9`. Commit as the repository owner, with no AI trailer. A review of the diff (`/code-review high`) found eight things, all fixed or documented (I-92 to I-97).
+**Phase 10 is pushed to `main` in nine commits (`0b126f4` to `c359d6b`).** Each commit passed `composer ci` on its own (PHP 8.6, `pgsql18`, `mysql84`; the last has 2409 tests, 15 skipped). It has not been run on PHP 8.3, 8.4 or 8.5, or on `pgsql15` and `mysql9`. Commit as the repository owner, with no AI trailer. A review of the diff (`/code-review high`) found eight things, all fixed or documented (I-92 to I-97).
 
 Phase 9 (circuit breaker, `outbox:status`) is pushed (`0a8219c`). Phase 10 added metrics, structured logging, `messaging:health`, `Messaging::fake()` and the test utilities, the correlation middleware and the Octane checks. Recorded decisions: I-78 to I-97, OD-22 (resolved) and OD-23.
 
