@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Application\Dispatch;
 
+use Gajendrarahul\ReliableMessaging\Application\Observability\BacklogCollector;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryPipeline;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryReport;
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
@@ -61,6 +62,8 @@ final class OutboxWorker
         private readonly int $tenantBackoffSeconds,
         private readonly int $idleDisconnectSeconds,
         private readonly int $maxInternalErrors,
+        private readonly BacklogCollector $backlog,
+        private readonly int $backlogIntervalSeconds,
     ) {}
 
     /**
@@ -220,7 +223,10 @@ final class OutboxWorker
         if ($run->tenants === null) {
             $only = $run->options->tenants === [] ? null : $run->options->tenants;
 
-            return $this->serve($run, $scope, $only, $run->options->excludeTenants);
+            $claimed = $this->serve($run, $scope, $only, $run->options->excludeTenants);
+            $this->collectBacklogIfDue($run, $scope, $only);
+
+            return $claimed;
         }
 
         $claimed = 0;
@@ -339,6 +345,37 @@ final class OutboxWorker
 
         $this->recovery->recover($scope, new RecoveryRequest($this->recoveryLimit, $only, $exclude, $run->workerId));
         $run->recoveredAt[$scope->tenantId] = $now;
+    }
+
+    /**
+     * The backlog gauges, at most once per interval. A worker of one database
+     * sets them for that database; in separate mode `outbox:status --metrics`
+     * does it, because a gauge from one tenant would replace another's.
+     *
+     * @param  list<string>|null  $only
+     */
+    private function collectBacklogIfDue(WorkerRun $run, TenantContext $scope, ?array $only): void
+    {
+        // 0: no metrics recorder is configured, so there is nobody to tell.
+        // A worker that serves only some tenants would set totals for those, and two such workers would
+        // overwrite each other's: the gauges are set by workers that serve every tenant, or by outbox:status --metrics.
+        if ($this->backlogIntervalSeconds === 0 || $only !== null || $run->options->excludeTenants !== []) {
+            return;
+        }
+
+        $now = $this->clock->monotonicNanos();
+
+        if ($run->collectedAt !== null && $now - $run->collectedAt < $this->backlogIntervalSeconds * 1_000_000_000) {
+            return;
+        }
+
+        $run->collectedAt = $now;
+
+        try {
+            $this->backlog->collect($scope, $only);
+        } catch (\Throwable $e) {
+            $this->logger->warning('messaging.metrics_failed', ['worker_id' => $run->workerId, 'exception' => $e::class]);
+        }
     }
 
     /** Many internal errors in a row suggest a broken process; a restart may fix it. */

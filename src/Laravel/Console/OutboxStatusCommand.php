@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Laravel\Console;
 
+use Gajendrarahul\ReliableMessaging\Application\Observability\BacklogCollector;
 use Gajendrarahul\ReliableMessaging\Application\Status\StatusReport;
 use Gajendrarahul\ReliableMessaging\Application\Status\StatusReporter;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidConfiguration;
@@ -38,9 +39,10 @@ final class OutboxStatusCommand extends Command
             $tenants = $this->selectedTenants($settings->tenancyMode);
             $request = new StatusRequest($this->textOption('endpoint'), (bool) $this->option('exact'));
 
-            // The recorder arrives with the metrics work (Phase 10). Saying so beats doing nothing quietly.
-            if ($this->option('metrics')) {
-                throw new \InvalidArgumentException('Invalid option: --metrics needs the metrics recorder, which is not part of this version yet.');
+            // The gauges have no tenant or endpoint label: they are totals. A report of part of the
+            // data would set them to the totals of that part, which a dashboard would take as the whole.
+            if ($this->option('metrics') && ($tenants !== null || $request->endpoint !== null)) {
+                throw new \InvalidArgumentException('--metrics sets totals, so it cannot be used with --endpoint, or with --tenant for a chosen part of the tenants. Use it with --all-tenants or on its own.');
             }
 
             $reporter = $this->laravel->make(StatusReporter::class);
@@ -65,6 +67,11 @@ final class OutboxStatusCommand extends Command
             $this->components->error($e->getMessage());
 
             return self::FAILURE;
+        }
+
+        if ($this->option('metrics')) {
+            // For recorders that push (StatsD, a gateway): the gauges of this one run.
+            $this->laravel->make(BacklogCollector::class)->publish($report->tenants);
         }
 
         $this->option('json') ? $this->json($report) : $this->text($report);

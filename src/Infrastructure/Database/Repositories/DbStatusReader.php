@@ -57,6 +57,7 @@ final class DbStatusReader implements StatusReader
 
         $deliveries = $this->grouped($this->deliveries($connection, $tenants, $endpoint), $deliveryStatuses);
         $oldestPending = $this->oldest($connection, $dialect, $tenants, $endpoint, 'available_at', true);
+        $inboxOldest = $endpoint === null ? $this->oldestInbox($connection, $dialect, $tenants) : [];
         $oldestDead = $this->oldest($connection, $dialect, $tenants, $endpoint, 'dead_lettered_at', false, DeliveryStatus::DeadLettered);
         $deferred = $this->deferred($connection, $dialect, $tenants, $endpoint);
         $expired = $this->expired($connection, $dialect, $tenants, $endpoint);
@@ -86,6 +87,7 @@ final class DbStatusReader implements StatusReader
                 ($deferred[$tenant] ?? [0, null])[1],
                 $endpoint === null ? ($messages[$tenant] ?? $this->zeros($messageStatuses)) : null,
                 $endpoint === null ? ($inbox[$tenant] ?? $this->zeros($inboxStatuses)) : null,
+                $inboxOldest[$tenant] ?? null,
             );
         }
 
@@ -134,6 +136,35 @@ final class DbStatusReader implements StatusReader
         $found = [];
 
         foreach ($query->groupBy('tenant_id')->selectRaw("tenant_id, MIN({$column}) AS oldest, {$now} AS db_now")->get() as $row) {
+            $values = (array) $row;
+
+            // A row without the time (written by hand, say) must not stop the report.
+            if (($values['oldest'] ?? null) === null) {
+                continue;
+            }
+
+            $found[$this->text($values, 'tenant_id')] = $this->age($values, 'oldest');
+        }
+
+        return $found;
+    }
+
+    /**
+     * @param  list<string>|null  $tenants
+     * @return array<string, int> tenant => seconds the oldest eligible inbox message has waited
+     */
+    private function oldestInbox(Connection $connection, SqlDialect $dialect, ?array $tenants): array
+    {
+        $now = $dialect->clockNow();
+        $found = [];
+        $rows = $this->table($connection, $this->tables->inboxMessages(), $tenants)
+            ->where('status', InboxStatus::Pending->value)
+            ->whereRaw("available_at <= {$now}")
+            ->groupBy('tenant_id')
+            ->selectRaw("tenant_id, MIN(available_at) AS oldest, {$now} AS db_now")
+            ->get();
+
+        foreach ($rows as $row) {
             $values = (array) $row;
             $found[$this->text($values, 'tenant_id')] = $this->age($values, 'oldest');
         }

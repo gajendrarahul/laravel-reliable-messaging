@@ -31,6 +31,8 @@ final readonly class TenantStatus
         public ?int $oldestDeferredAgeSeconds,
         public ?array $messages,
         public ?array $inbox,
+        /** Seconds the longest-waiting eligible inbox message has waited. Only metrics use it, so it is not in the JSON. */
+        public ?int $inboxOldestPendingAgeSeconds = null,
     ) {}
 
     /**

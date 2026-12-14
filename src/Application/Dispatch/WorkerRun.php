@@ -17,6 +17,9 @@ final class WorkerRun
     /** @var array<string, int> result => deliveries */
     public array $results = [];
 
+    /** Monotonic time of the last backlog collection. */
+    public ?int $collectedAt = null;
+
     /** @var array<string, int> tenant id => monotonic time of its last recovery */
     public array $recoveredAt = [];
 

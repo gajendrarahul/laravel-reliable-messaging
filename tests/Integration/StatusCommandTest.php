@@ -125,17 +125,6 @@ final class StatusCommandTest extends CircuitTestCase
     }
 
     #[DataProvider('engines')]
-    public function test_the_metrics_option_is_refused_until_there_is_a_recorder(string $server): void
-    {
-        $this->circuitDatabase($server);
-
-        [$exit, $output] = $this->runStatus(['--metrics' => true]);
-
-        self::assertSame(2, $exit);
-        self::assertStringContainsString('--metrics', $output);
-    }
-
-    #[DataProvider('engines')]
     public function test_in_shared_mode_each_tenant_is_counted_on_its_own_and_one_must_be_chosen(string $server): void
     {
         config()->set('reliable-messaging.tenancy.mode', 'shared');

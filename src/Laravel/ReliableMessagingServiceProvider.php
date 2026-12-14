@@ -19,6 +19,7 @@ use Gajendrarahul\ReliableMessaging\Application\Inbox\InboxPruner;
 use Gajendrarahul\ReliableMessaging\Application\Inbox\InboxWorker;
 use Gajendrarahul\ReliableMessaging\Application\Inbox\ProcessorOutcomeClassifier;
 use Gajendrarahul\ReliableMessaging\Application\Inbox\ProcessorRegistry;
+use Gajendrarahul\ReliableMessaging\Application\Observability\BacklogCollector;
 use Gajendrarahul\ReliableMessaging\Application\Observability\EventMetrics;
 use Gajendrarahul\ReliableMessaging\Application\Observability\MeteredEventPublisher;
 use Gajendrarahul\ReliableMessaging\Application\Operations\DatabaseScopes;
@@ -377,6 +378,10 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
 
     private function registerObservability(): void
     {
+        $this->app->bind(BacklogCollector::class, static fn (Application $app): BacklogCollector => new BacklogCollector(
+            $app->make(StatusReader::class),
+            $app->make(MetricsRecorder::class),
+        ));
         $this->app->singleton(StructuredLogger::class, static function (Application $app): StructuredLogger {
             $settings = $app->make(Settings::class)->observability;
             $channel = $settings->logChannel;
@@ -817,6 +822,8 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $settings->failedTenantBackoffSeconds,
                 $settings->idleDisconnectSeconds,
                 $settings->maxConsecutiveInternalErrors,
+                $app->make(BacklogCollector::class),
+                $settings->observability->metricsRecorder === null ? 0 : $settings->observability->backlogCollectIntervalSeconds,
             );
         });
 
