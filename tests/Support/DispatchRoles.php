@@ -12,6 +12,7 @@ use Gajendrarahul\ReliableMessaging\Application\Dispatch\StopSignal;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\WorkerOptions;
 use Gajendrarahul\ReliableMessaging\Contracts\AttemptRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\AuditLog;
+use Gajendrarahul\ReliableMessaging\Contracts\CircuitBreaker;
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
 use Gajendrarahul\ReliableMessaging\Contracts\DestinationGuard;
 use Gajendrarahul\ReliableMessaging\Contracts\DnsResolver;
@@ -24,6 +25,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimTarget;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\LeasedDelivery;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\DeliveryId;
+use Gajendrarahul\ReliableMessaging\Domain\Shared\EndpointId;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportResult;
@@ -43,6 +45,8 @@ use Illuminate\Database\Events\QueryExecuted;
  * - batch   claim size
  * - sendMs  how long each send takes; "jitter" picks a random time up to it
  * - hold    the first send waits until the test creates "release"
+ * - status  answer every send with this HTTP status instead of 200
+ * - endpoint  probe: the endpoint whose circuit breaker is asked
  * - die     "send" kills the process while sending; "record" kills it inside
  *           the transaction that stores the result
  * - http    path of a certificate authority: send over real HTTP, and die as
@@ -92,6 +96,24 @@ final class DispatchRoles
         $claimed = $this->claim();
 
         return ['claimed' => $claimed, 'ms' => (hrtime(true) - $started) / 1_000_000];
+    }
+
+    /**
+     * Asks an endpoint's circuit breaker for permission, once.
+     *
+     * @return array{probe: bool, token: string|null, defer: int|null, reason: string|null}
+     */
+    public function probe(): array
+    {
+        $endpoint = $this->options['endpoint'] ?? '';
+        $decision = $this->app->make(CircuitBreaker::class)->acquire($this->tenant(), new EndpointId(is_string($endpoint) ? $endpoint : ''));
+
+        return [
+            'probe' => $decision->probeToken !== null,
+            'token' => $decision->probeToken,
+            'defer' => $decision->deferSeconds,
+            'reason' => $decision->reason?->value,
+        ];
     }
 
     /**
@@ -265,7 +287,7 @@ final class DispatchRoles
         $transport = new FakeTransport;
         $first = true;
 
-        $transport->using(function () use (&$first): null {
+        $transport->using(function () use (&$first): ?TransportResult {
             if (($this->options['die'] ?? null) === 'send') {
                 posix_kill((int) getmypid(), SIGKILL);
             }
@@ -281,8 +303,9 @@ final class DispatchRoles
 
             $ms = $this->integer('sendMs', 0);
             $this->pause(($this->options['jitter'] ?? false) === true ? random_int(0, $ms) : $ms);
+            $status = $this->integer('status', 0);
 
-            return null;
+            return $status === 0 ? null : TransportResult::response($status);
         });
 
         $this->app->instance(TransportDriver::class, $transport);

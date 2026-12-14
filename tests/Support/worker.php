@@ -65,6 +65,7 @@ try {
         'claim-loop' => $dispatch->claimLoop(),
         'claim-once' => $dispatch->claimOnce(),
         'work' => $dispatch->work(),
+        'probe' => $dispatch->probe(),
         'command' => $dispatch->command(),
         'recover-loop' => $dispatch->recoverLoop(),
         'replay' => $dispatch->replay(),
