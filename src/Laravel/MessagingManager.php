@@ -14,6 +14,8 @@ use Gajendrarahul\ReliableMessaging\Domain\Message\MessageContextStack;
 use Gajendrarahul\ReliableMessaging\Domain\Message\RecordedMessage;
 use Gajendrarahul\ReliableMessaging\Domain\Message\RecordOptions;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\IdGenerator;
+use Gajendrarahul\ReliableMessaging\Testing\FakeOutboxRecorder;
+use Gajendrarahul\ReliableMessaging\Testing\MessagingFake;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
 
@@ -23,6 +25,8 @@ use Illuminate\Database\DatabaseManager;
  */
 final class MessagingManager
 {
+    private ?MessagingFake $fake = null;
+
     public function __construct(
         private readonly Application $app,
     ) {}
@@ -35,6 +39,24 @@ final class MessagingManager
     public function record(OutboxableEvent $event, ?RecordOptions $options = null): RecordedMessage
     {
         return $this->app->make(OutboxRecorder::class)->record($event, $options);
+    }
+
+    /**
+     * Records messages in memory from now on, for tests. The recorder in the
+     * container is replaced, so code that takes an OutboxRecorder is covered too.
+     */
+    public function fake(): MessagingFake
+    {
+        $recorder = new FakeOutboxRecorder;
+        $this->app->instance(OutboxRecorder::class, $recorder);
+
+        return $this->fake = new MessagingFake($recorder);
+    }
+
+    /** The fake made by fake(). @throws \LogicException when fake() was not called */
+    public function faked(): MessagingFake
+    {
+        return $this->fake ?? throw new \LogicException('Call Messaging::fake() before asserting.');
     }
 
     /** Create, change and remove the webhook endpoints messages are delivered to. */

@@ -152,6 +152,7 @@ use Gajendrarahul\ReliableMessaging\Laravel\Console\PruneCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\RecoverExpiredCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\RetryDeadLettersCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Http\InboxController;
+use Gajendrarahul\ReliableMessaging\Laravel\Http\Middleware\CorrelationMiddleware;
 use Gajendrarahul\ReliableMessaging\Laravel\Http\Middleware\LimitInboxBody;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Encryption\StringEncrypter;
@@ -223,6 +224,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->app->make(Router::class)->aliasMiddleware('messaging.correlation', CorrelationMiddleware::class);
         $this->checkInboxSources();
         $this->registerInboxRoute();
 
