@@ -21,6 +21,7 @@ use Gajendrarahul\ReliableMessaging\Application\Inbox\ProcessorOutcomeClassifier
 use Gajendrarahul\ReliableMessaging\Application\Inbox\ProcessorRegistry;
 use Gajendrarahul\ReliableMessaging\Application\Observability\BacklogCollector;
 use Gajendrarahul\ReliableMessaging\Application\Observability\EventMetrics;
+use Gajendrarahul\ReliableMessaging\Application\Observability\HealthChecker;
 use Gajendrarahul\ReliableMessaging\Application\Observability\MeteredEventPublisher;
 use Gajendrarahul\ReliableMessaging\Application\Operations\DatabaseScopes;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\AttemptCompletion;
@@ -54,6 +55,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\DestinationGuard;
 use Gajendrarahul\ReliableMessaging\Contracts\DnsResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\EndpointRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\EventPublisher;
+use Gajendrarahul\ReliableMessaging\Contracts\HealthProbe;
 use Gajendrarahul\ReliableMessaging\Contracts\HostTransaction;
 use Gajendrarahul\ReliableMessaging\Contracts\InboundSecretProvider;
 use Gajendrarahul\ReliableMessaging\Contracts\InboundSignatureVerifier;
@@ -80,6 +82,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Endpoint\EndpointPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\SourceDefinition;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageContextStack;
 use Gajendrarahul\ReliableMessaging\Domain\Message\PayloadPolicy;
+use Gajendrarahul\ReliableMessaging\Domain\Observability\ConfigurationFacts;
 use Gajendrarahul\ReliableMessaging\Domain\Security\IpRangePolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Security\Redactor;
 use Gajendrarahul\ReliableMessaging\Domain\Security\UrlPolicy;
@@ -109,6 +112,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbAttem
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbAuditLog;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbDeliveryRepository;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbEndpointRepository;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbHealthProbe;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbInboxRepository;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbMessageRepository;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Repositories\DbStatusReader;
@@ -120,6 +124,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Observability\MeteredClaimStr
 use Gajendrarahul\ReliableMessaging\Infrastructure\Observability\NullMetricsRecorder;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Observability\StructuredLogger;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Random\SecureRandomSource;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Redis\RedisPingProbe;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Redis\RedisWakeupNotifier;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\ConfigInboundSecretProvider;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\HmacSha256Signer;
@@ -136,6 +141,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\SingleTenantResolver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Tenancy\TenantScope;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Wakeup\NullWakeupNotifier;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\DiscardDeadLettersCommand;
+use Gajendrarahul\ReliableMessaging\Laravel\Console\HealthCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\InboxDiscardDeadLettersCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\InboxPruneCommand;
 use Gajendrarahul\ReliableMessaging\Laravel\Console\InboxRetryDeadLettersCommand;
@@ -154,6 +160,7 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Log\LogManager;
+use Illuminate\Redis\RedisManager;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -240,6 +247,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 DiscardDeadLettersCommand::class,
                 PruneCommand::class,
                 OutboxStatusCommand::class,
+                HealthCommand::class,
             ]);
         }
     }
@@ -378,10 +386,24 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
 
     private function registerObservability(): void
     {
+        $this->app->bind(HealthProbe::class, DbHealthProbe::class);
         $this->app->bind(BacklogCollector::class, static fn (Application $app): BacklogCollector => new BacklogCollector(
             $app->make(StatusReader::class),
             $app->make(MetricsRecorder::class),
         ));
+        $this->app->bind(HealthChecker::class, static function (Application $app): HealthChecker {
+            $settings = $app->make(Settings::class);
+
+            return new HealthChecker(
+                $app->make(DatabaseScopes::class),
+                $app->make(HealthProbe::class),
+                $app->make(SecretCipher::class),
+                $app->make(Clock::class),
+                new ConfigurationFacts($settings->allowInsecureHttp, $settings->httpProxy !== null, count($settings->allowedCidrs), $settings->circuit->enabled),
+                $settings->redisEnabled ? new RedisPingProbe($app->make(RedisManager::class), $settings->redisConnection) : null,
+            );
+        });
+
         $this->app->singleton(StructuredLogger::class, static function (Application $app): StructuredLogger {
             $settings = $app->make(Settings::class)->observability;
             $channel = $settings->logChannel;

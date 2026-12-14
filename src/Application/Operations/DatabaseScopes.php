@@ -36,13 +36,17 @@ final class DatabaseScopes
      *
      * @param  list<string>|null  $tenants  null means every tenant
      * @param  callable(TenantContext, list<string>|null): void  $work
+     * @param  bool  $prepare  false leaves the capability check to $work: the health command reports a refused server instead of failing on it
      * @return array<string, string> tenant => error class, for the tenants that failed
      */
-    public function each(?array $tenants, callable $work): array
+    public function each(?array $tenants, callable $work, bool $prepare = true): array
     {
         if ($this->mode !== TenancyMode::Separate) {
             $scope = new TenantContext(TenantContext::DEFAULT_TENANT, $this->connectionName);
-            $this->database->prepare($scope);
+            if ($prepare) {
+                $this->database->prepare($scope);
+            }
+
             $work($scope, $tenants);
 
             return [];
@@ -57,8 +61,11 @@ final class DatabaseScopes
 
             try {
                 $tenant = new TenantContext($tenantId, $this->tenantConnections->connectionFor($tenantId));
-                $this->activation->run($tenant, function (TenantContext $t) use ($work): bool {
-                    $this->database->prepare($t);
+                $this->activation->run($tenant, function (TenantContext $t) use ($work, $prepare): bool {
+                    if ($prepare) {
+                        $this->database->prepare($t);
+                    }
+
                     // The database is the tenant's, so no row filter is needed.
                     $work($t, null);
 

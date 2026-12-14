@@ -60,6 +60,27 @@ final class SeparateDbOperatorCommandsTest extends RetentionTestCase
     }
 
     #[DataProvider('engines')]
+    public function test_health_that_checked_no_tenant_is_unknown_not_ok(string $server): void
+    {
+        $this->tenantDatabases($server);
+
+        [$exit, $output] = $this->artisanCommand('messaging:health', ['--tenant' => ['acme-typo'], '--json' => true]);
+
+        self::assertSame(3, $exit, $output);
+        $report = json_decode($output, true);
+        self::assertIsArray($report);
+        self::assertSame(['acme-typo'], array_keys((array) $report['tenants']));
+        self::assertStringContainsString('tenant.selected', $output);
+
+        [$exit, $output] = $this->artisanCommand('messaging:health', ['--tenant' => ['b', 'acme-typo'], '--json' => true]);
+
+        self::assertSame(3, $exit, 'one tenant that is not there is enough to say the probe could not tell');
+        $report = json_decode($output, true);
+        self::assertIsArray($report);
+        self::assertSame(['acme-typo', 'b'], array_keys((array) $report['tenants']));
+    }
+
+    #[DataProvider('engines')]
     public function test_status_reads_every_tenant_database_and_reports_a_broken_one(string $server): void
     {
         $this->tenantDatabases($server);
