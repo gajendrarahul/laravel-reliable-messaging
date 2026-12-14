@@ -12,6 +12,7 @@ final readonly class DeliveryDeadLettered
      *                              or a reason your own retry policy gave
      * @param  int  $attempts  how many attempts were made
      * @param  string|null  $workerId  the worker that saw the failure, or that recovered the lease
+     * @param  string|null  $failureClass  how the last attempt failed: transient, permanent, security or configuration
      */
     public function __construct(
         public string $tenantId,
@@ -23,5 +24,6 @@ final readonly class DeliveryDeadLettered
         public string $endpointId,
         public string $reasonCode,
         public int $attempts,
+        public ?string $failureClass = null,
     ) {}
 }

@@ -6,6 +6,7 @@ namespace Gajendrarahul\ReliableMessaging\Application\Inbox;
 
 use Gajendrarahul\ReliableMessaging\Contracts\HostTransaction;
 use Gajendrarahul\ReliableMessaging\Contracts\InboxRepository;
+use Gajendrarahul\ReliableMessaging\Contracts\MetricsRecorder;
 use Gajendrarahul\ReliableMessaging\Contracts\RetryPolicy;
 use Gajendrarahul\ReliableMessaging\Contracts\TransactionRunner;
 use Gajendrarahul\ReliableMessaging\Contracts\WorkerDatabase;
@@ -18,6 +19,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Inbox\ProcessingContext;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\ProcessingFailure;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\UnhandledEventPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageContextStack;
+use Gajendrarahul\ReliableMessaging\Domain\Observability\MetricCatalog;
 use Gajendrarahul\ReliableMessaging\Domain\Retry\RetryContext;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Clock;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\EventBuffer;
@@ -54,6 +56,7 @@ final class InboxProcessorRunner
         private readonly MessageContextStack $contexts,
         private readonly Clock $clock,
         private readonly LoggerInterface $logger,
+        private readonly MetricsRecorder $metrics,
         private readonly UnhandledEventPolicy $unhandled,
         private readonly int $leaseSeconds,
     ) {}
@@ -134,7 +137,7 @@ final class InboxProcessorRunner
             $this->inbox->recordAttempt($tenant, new InboxAttemptRecord(
                 $leased->id, $attempt, InboxAttemptOutcome::Processed, $workerId, $class, null, null, $duration,
             ));
-            $events->raise(new InboxMessageProcessed($tenant->tenantId, $message->correlationId, $this->clock->now(), $workerId, $leased->id, $class, $attempt, $duration));
+            $events->raise(new InboxMessageProcessed($tenant->tenantId, $message->correlationId, $this->clock->now(), $workerId, $leased->id, $class, $attempt, $duration, $leased->source));
 
             return $duration;
         }, false);
@@ -204,7 +207,7 @@ final class InboxProcessorRunner
                 ));
 
                 if (! $retry) {
-                    $events->raise(new InboxMessageDeadLettered($tenant->tenantId, null, $now, $workerId, $leased->id, (string) $reason, $attempt));
+                    $events->raise(new InboxMessageDeadLettered($tenant->tenantId, null, $now, $workerId, $leased->id, (string) $reason, $attempt, $failure->class->value));
                 }
 
                 return true;
@@ -215,6 +218,8 @@ final class InboxProcessorRunner
             }
 
             $this->logger->error('messaging.inbox.outcome_not_stored', $this->context($tenant, $leased, $attempt, $workerId) + ['exception' => $e::class]);
+
+            $this->metrics->increment(MetricCatalog::INTERNAL_ERRORS, ['direction' => 'inbound', 'stage' => 'record_outcome']);
 
             return new InboxRunReport(InboxRunResult::Unrecorded, $leased, $attempt, $durationMs, true);
         }
@@ -268,6 +273,8 @@ final class InboxProcessorRunner
             }
 
             $this->logger->error('messaging.inbox.outcome_not_stored', $this->context($tenant, $leased, $attempt, $workerId) + ['exception' => $e::class]);
+
+            $this->metrics->increment(MetricCatalog::INTERNAL_ERRORS, ['direction' => 'inbound', 'stage' => 'record_outcome']);
 
             return new InboxRunReport(InboxRunResult::Unrecorded, $leased, $attempt, 0, true);
         }

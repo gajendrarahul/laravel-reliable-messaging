@@ -18,5 +18,7 @@ final readonly class DeliverySucceeded
         public int $attempt,
         public int $httpStatus,
         public int $durationMs,
+        /** Seconds from the message being recorded to this delivery succeeding (the database's time of recording against this process's clock; never below 0). Null when the message was not read. */
+        public ?float $endToEndSeconds = null,
     ) {}
 }

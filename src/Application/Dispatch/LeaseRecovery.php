@@ -10,6 +10,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\AuditLog;
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageRepository;
+use Gajendrarahul\ReliableMessaging\Contracts\MetricsRecorder;
 use Gajendrarahul\ReliableMessaging\Contracts\RetryPolicy;
 use Gajendrarahul\ReliableMessaging\Contracts\TransactionRunner;
 use Gajendrarahul\ReliableMessaging\Domain\Audit\AuditEntry;
@@ -18,6 +19,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Delivery\AttemptRecord;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimTarget;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\CompletionCommand;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\LeasedDelivery;
+use Gajendrarahul\ReliableMessaging\Domain\Observability\MetricCatalog;
 use Gajendrarahul\ReliableMessaging\Domain\Retry\RetryContext;
 use Gajendrarahul\ReliableMessaging\Domain\Retry\RetryDecision;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Clock;
@@ -53,6 +55,7 @@ final class LeaseRecovery
         private readonly RetryPolicy $retries,
         private readonly Clock $clock,
         private readonly LoggerInterface $logger,
+        private readonly MetricsRecorder $metrics,
         private readonly int $batchSize,
     ) {}
 
@@ -181,6 +184,7 @@ final class LeaseRecovery
                 $delivery->endpointId->value,
                 (string) $decision->deadLetterReason,
                 $delivery->attemptCount,
+                'transient',
             );
         }
 
@@ -264,7 +268,9 @@ final class LeaseRecovery
         });
 
         if (! $counts->isEmpty()) {
-            $this->logger->warning('messaging.settle.repaired', ['messages' => $counts->total(RecoveryCounts::SETTLED)]);
+            $repaired = $counts->total(RecoveryCounts::SETTLED);
+            $this->metrics->increment(MetricCatalog::SETTLE_REPAIRS, [], (float) $repaired);
+            $this->logger->warning('messaging.settle.repaired', ['messages' => $repaired]);
         }
 
         return $counts;

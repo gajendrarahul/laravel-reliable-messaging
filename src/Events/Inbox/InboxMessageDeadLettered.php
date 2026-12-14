@@ -18,5 +18,6 @@ final readonly class InboxMessageDeadLettered
         public string $inboxMessageId,
         public string $reasonCode,
         public int $attempts,
+        public ?string $failureClass = null,
     ) {}
 }

@@ -15,8 +15,10 @@ use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\ResolveDestinati
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Send;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Sign;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Stage;
+use Gajendrarahul\ReliableMessaging\Contracts\MetricsRecorder;
 use Gajendrarahul\ReliableMessaging\Contracts\WorkerDatabase;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\LeasedDelivery;
+use Gajendrarahul\ReliableMessaging\Domain\Observability\MetricCatalog;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Psr\Log\LoggerInterface;
@@ -47,6 +49,7 @@ final class DeliveryPipeline
         private readonly AttemptCompletion $completion,
         private readonly WorkerDatabase $database,
         private readonly LoggerInterface $logger,
+        private readonly MetricsRecorder $metrics,
     ) {
         $this->stages = [$load, $gate, $circuit, $begin, $build, $sign, $resolve, $send, $classify, $complete];
     }
@@ -125,6 +128,7 @@ final class DeliveryPipeline
             'exception' => $e::class,
         ];
 
+        $this->metrics->increment(MetricCatalog::INTERNAL_ERRORS, ['direction' => 'outbound', 'stage' => $context['stage']]);
         $this->logger->error('messaging.internal_error', $context);
         $this->logger->debug('messaging.internal_error.trace', $context + ['trace' => $e->getTraceAsString()]);
     }

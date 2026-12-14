@@ -19,6 +19,8 @@ use Gajendrarahul\ReliableMessaging\Application\Inbox\InboxPruner;
 use Gajendrarahul\ReliableMessaging\Application\Inbox\InboxWorker;
 use Gajendrarahul\ReliableMessaging\Application\Inbox\ProcessorOutcomeClassifier;
 use Gajendrarahul\ReliableMessaging\Application\Inbox\ProcessorRegistry;
+use Gajendrarahul\ReliableMessaging\Application\Observability\EventMetrics;
+use Gajendrarahul\ReliableMessaging\Application\Observability\MeteredEventPublisher;
 use Gajendrarahul\ReliableMessaging\Application\Operations\DatabaseScopes;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\AttemptCompletion;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryPipeline;
@@ -113,6 +115,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Http\HttpTransportDriver;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Id\RamseyIdGenerator;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Observability\GuardedMetrics;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Observability\MeteredClaimStrategyFactory;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Observability\NullMetricsRecorder;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Random\SecureRandomSource;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Redis\RedisWakeupNotifier;
@@ -144,6 +147,7 @@ use Gajendrarahul\ReliableMessaging\Laravel\Http\InboxController;
 use Gajendrarahul\ReliableMessaging\Laravel\Http\Middleware\LimitInboxBody;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Encryption\StringEncrypter;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\DatabaseTransactionsManager;
@@ -358,7 +362,19 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             );
         });
 
-        $this->app->bind(EventPublisher::class, LaravelEventPublisher::class);
+        $this->app->bind(EventPublisher::class, static function (Application $app): EventPublisher {
+            $settings = $app->make(Settings::class);
+
+            return new MeteredEventPublisher(
+                new LaravelEventPublisher($app->make(Dispatcher::class), $app->make(LoggerInterface::class)),
+                new EventMetrics(
+                    $app->make(MetricsRecorder::class),
+                    array_keys($settings->inboxSources),
+                    $settings->observability->eventTypeLabel,
+                ),
+                $settings->observability->deliverySucceededEvent,
+            );
+        });
     }
 
     private function registerRecording(): void
@@ -528,6 +544,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             new BoundedRetryPolicy($app->make(RetryPolicy::class)),
             $app->make(Clock::class),
             $app->make(LoggerInterface::class),
+            $app->make(MetricsRecorder::class),
             $app->make(Settings::class)->recoveryBatch,
         ));
         $this->app->bind(InboxProcessorRunner::class, static function (Application $app): InboxProcessorRunner {
@@ -544,6 +561,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $app->make(MessageContextStack::class),
                 $app->make(Clock::class),
                 $app->make(LoggerInterface::class),
+                $app->make(MetricsRecorder::class),
                 $settings->unhandledEventPolicy,
                 $settings->inboxLeaseSeconds,
             );
@@ -627,7 +645,10 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             $app->make(CapabilityDetector::class),
             [$app->make(PostgresSkipLockedClaimStrategy::class), $app->make(MySqlSkipLockedClaimStrategy::class)],
         ));
-        $this->app->bind(ClaimStrategyFactory::class, static fn (Application $app): ClaimStrategyFactory => $app->make(DbClaimStrategyFactory::class));
+        $this->app->bind(ClaimStrategyFactory::class, static fn (Application $app): ClaimStrategyFactory => new MeteredClaimStrategyFactory(
+            $app->make(DbClaimStrategyFactory::class),
+            $app->make(MetricsRecorder::class),
+        ));
         $this->app->scoped(WorkerDatabase::class, static fn (Application $app): WorkerDatabase => new DbWorkerDatabase(
             $app->make(DatabaseManager::class),
             $app->make(DbClaimStrategyFactory::class),
@@ -696,6 +717,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $completion,
                 $app->make(WorkerDatabase::class),
                 $logger,
+                $app->make(MetricsRecorder::class),
             );
         });
 
@@ -726,6 +748,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             new BoundedRetryPolicy($app->make(RetryPolicy::class)),
             $app->make(Clock::class),
             $app->make(LoggerInterface::class),
+            $app->make(MetricsRecorder::class),
             $app->make(Settings::class)->recoveryBatch,
         ));
 

@@ -9,6 +9,7 @@ use Gajendrarahul\ReliableMessaging\Application\Dispatch\RecoveryRequest;
 use Gajendrarahul\ReliableMessaging\Contracts\AuditLog;
 use Gajendrarahul\ReliableMessaging\Contracts\ClaimStrategyFactory;
 use Gajendrarahul\ReliableMessaging\Contracts\InboxRepository;
+use Gajendrarahul\ReliableMessaging\Contracts\MetricsRecorder;
 use Gajendrarahul\ReliableMessaging\Contracts\RetryPolicy;
 use Gajendrarahul\ReliableMessaging\Contracts\TransactionRunner;
 use Gajendrarahul\ReliableMessaging\Domain\Audit\AuditEntry;
@@ -16,6 +17,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Inbox\InboxAttemptOutcome;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\InboxAttemptRecord;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\InboxCompletion;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\LeasedInboxMessage;
+use Gajendrarahul\ReliableMessaging\Domain\Observability\MetricCatalog;
 use Gajendrarahul\ReliableMessaging\Domain\Retry\RetryContext;
 use Gajendrarahul\ReliableMessaging\Domain\Retry\RetryDecision;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Clock;
@@ -46,6 +48,7 @@ final class InboxLeaseRecovery
         private readonly RetryPolicy $retries,
         private readonly Clock $clock,
         private readonly LoggerInterface $logger,
+        private readonly MetricsRecorder $metrics,
         private readonly int $batchSize,
     ) {}
 
@@ -62,6 +65,7 @@ final class InboxLeaseRecovery
         do {
             $size = min($this->batchSize, $remaining);
             [$found, $counts] = $this->recoverBatch($scope, $request, $size);
+            $this->count($counts);
             $total->merge($counts);
             $remaining -= $found;
         } while ($found === $size && $remaining > 0);
@@ -76,6 +80,19 @@ final class InboxLeaseRecovery
         }
 
         return $total;
+    }
+
+    /** After the batch committed: a lease that expired is counted once, by whether the processor had been called. */
+    private function count(RecoveryCounts $counts): void
+    {
+        $started = $counts->total(RecoveryCounts::RETRIED) + $counts->total(RecoveryCounts::DEAD);
+        $unstarted = $counts->total(RecoveryCounts::RELEASED);
+
+        foreach ([['true', $started], ['false', $unstarted]] as [$label, $number]) {
+            if ($number > 0) {
+                $this->metrics->increment(MetricCatalog::LEASE_EXPIRATIONS, ['direction' => 'inbound', 'attempt_started' => $label], (float) $number);
+            }
+        }
     }
 
     /**
@@ -124,7 +141,7 @@ final class InboxLeaseRecovery
                     $events->raise($this->whatNext($message, $decision, $request->workerId));
 
                     if (! $decision->retries()) {
-                        $events->raise(new InboxMessageDeadLettered($message->tenantId, null, $this->clock->now(), $request->workerId, $message->id, 'attempts_exhausted', $message->attemptCount));
+                        $events->raise(new InboxMessageDeadLettered($message->tenantId, null, $this->clock->now(), $request->workerId, $message->id, 'attempts_exhausted', $message->attemptCount, 'transient'));
                     }
                 }
             }

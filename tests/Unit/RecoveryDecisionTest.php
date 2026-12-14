@@ -29,6 +29,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Shared\EventBuffer;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\LeaseToken;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\MessageId;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Observability\NullMetricsRecorder;
 use Gajendrarahul\ReliableMessaging\Tests\Support\FrozenClock;
 use Gajendrarahul\ReliableMessaging\Tests\Support\RecordingLogger;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -126,6 +127,7 @@ final class RecoveryDecisionTest extends TestCase
             $policy,
             new FrozenClock,
             new RecordingLogger,
+            new NullMetricsRecorder,
             100,
         );
 

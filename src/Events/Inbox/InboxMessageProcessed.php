@@ -16,5 +16,6 @@ final readonly class InboxMessageProcessed
         public string $processor,
         public int $attempt,
         public int $durationMs,
+        public ?string $source = null,
     ) {}
 }

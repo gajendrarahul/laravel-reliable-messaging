@@ -213,6 +213,7 @@ final class AttemptCompletion
                 $delivery->endpointId->value,
                 (string) $decision->deadLetterReason,
                 $attempt->attemptNumber,
+                $attempt->failureClass?->value,
             );
         }
 
@@ -246,6 +247,7 @@ final class AttemptCompletion
                 $attempt->attemptNumber,
                 (int) $attempt->httpStatus,
                 (int) $attempt->durationMs,
+                $state->message === null ? null : max(0.0, (float) ($this->clock->now()->format('U.u')) - (float) $state->message->recordedAt->format('U.u')),
             );
         }
 
