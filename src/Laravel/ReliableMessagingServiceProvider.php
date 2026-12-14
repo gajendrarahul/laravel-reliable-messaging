@@ -117,6 +117,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Id\RamseyIdGenerator;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Observability\GuardedMetrics;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Observability\MeteredClaimStrategyFactory;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Observability\NullMetricsRecorder;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Observability\StructuredLogger;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Random\SecureRandomSource;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Redis\RedisWakeupNotifier;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\ConfigInboundSecretProvider;
@@ -151,6 +152,7 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\DatabaseTransactionsManager;
+use Illuminate\Log\LogManager;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -172,6 +174,31 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
 
     /** The container key of the recovery runner for inbox messages. */
     public const INBOX_RECOVERY_RUNNER = 'reliable-messaging.inbox_recovery_runner';
+
+    /** Classes that take a PSR logger and get the structured one. */
+    private const LOGGING_CLASSES = [
+        AttemptCompletion::class,
+        CapabilityDetector::class,
+        CircuitGate::class,
+        Classify::class,
+        ConnectionIdentityCheck::class,
+        DatabaseScopes::class,
+        DbOutboxRecorder::class,
+        DeliveryPipeline::class,
+        EffectiveTimeouts::class,
+        EndpointGate::class,
+        InboxIngestor::class,
+        InboxLeaseRecovery::class,
+        InboxProcessorRunner::class,
+        InboxWorkCommand::class,
+        InboxWorker::class,
+        LeaseRecovery::class,
+        OutboxWorkCommand::class,
+        OutboxWorker::class,
+        RecoveryRunner::class,
+        RedisWakeupNotifier::class,
+        TenantScope::class,
+    ];
 
     public function register(): void
     {
@@ -350,13 +377,28 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
 
     private function registerObservability(): void
     {
+        $this->app->singleton(StructuredLogger::class, static function (Application $app): StructuredLogger {
+            $settings = $app->make(Settings::class)->observability;
+            $channel = $settings->logChannel;
+            $delegate = $channel === null
+                ? $app->make(LoggerInterface::class)
+                : $app->make(LogManager::class)->channel($channel);
+
+            return new StructuredLogger($delegate, $settings->logSuccessAtInfo);
+        });
+
+        // Every class that takes a PSR logger logs through the structured one.
+        foreach (self::LOGGING_CLASSES as $class) {
+            $this->app->when($class)->needs(LoggerInterface::class)->give(StructuredLogger::class);
+        }
+
         $this->app->singleton(MetricsRecorder::class, static function (Application $app): MetricsRecorder {
             $settings = $app->make(Settings::class)->observability;
             $class = $settings->metricsRecorder;
 
             return new GuardedMetrics(
                 $class === null ? new NullMetricsRecorder : $app->make($class),
-                $app->make(LoggerInterface::class),
+                $app->make(StructuredLogger::class),
                 $app->make(Clock::class),
                 $settings->eventTypeLabel,
             );
@@ -366,7 +408,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             $settings = $app->make(Settings::class);
 
             return new MeteredEventPublisher(
-                new LaravelEventPublisher($app->make(Dispatcher::class), $app->make(LoggerInterface::class)),
+                new LaravelEventPublisher($app->make(Dispatcher::class), $app->make(StructuredLogger::class)),
                 new EventMetrics(
                     $app->make(MetricsRecorder::class),
                     array_keys($settings->inboxSources),
@@ -405,7 +447,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                     $settings->redisConnection,
                     $settings->redisKeyPrefix,
                     $app->make(Clock::class),
-                    $app->make(LoggerInterface::class),
+                    $app->make(StructuredLogger::class),
                 )
                 : new NullWakeupNotifier;
         });
@@ -455,7 +497,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $app->make(Clock::class),
                 $app->make(EventPublisher::class),
                 $app->make(WakeupNotifier::class),
-                $app->make(LoggerInterface::class),
+                $app->make(StructuredLogger::class),
                 new PayloadPolicy($settings->maxPayloadBytes),
                 $settings->producer ?? self::defaultProducer($app),
                 $settings->maxMetadataBytes,
@@ -493,7 +535,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $app->make(IdGenerator::class),
                 $app->make(EventPublisher::class),
                 $app->make(Clock::class),
-                $app->make(LoggerInterface::class),
+                $app->make(StructuredLogger::class),
             );
         });
         $this->app->bind(InboxWorker::class, static function (Application $app): InboxWorker {
@@ -517,7 +559,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $app->make(InboxRepository::class),
                 $app->make(EventPublisher::class),
                 $app->make(Clock::class),
-                $app->make(LoggerInterface::class),
+                $app->make(StructuredLogger::class),
                 $settings->inboxLeaseSeconds,
                 $settings->recoveryBatch,
                 $settings->failedTenantBackoffSeconds,
@@ -543,7 +585,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             $app->make(AuditLog::class),
             new BoundedRetryPolicy($app->make(RetryPolicy::class)),
             $app->make(Clock::class),
-            $app->make(LoggerInterface::class),
+            $app->make(StructuredLogger::class),
             $app->make(MetricsRecorder::class),
             $app->make(Settings::class)->recoveryBatch,
         ));
@@ -560,7 +602,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $app->make(WorkerDatabase::class),
                 $app->make(MessageContextStack::class),
                 $app->make(Clock::class),
-                $app->make(LoggerInterface::class),
+                $app->make(StructuredLogger::class),
                 $app->make(MetricsRecorder::class),
                 $settings->unhandledEventPolicy,
                 $settings->inboxLeaseSeconds,
@@ -657,7 +699,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
 
         $this->app->bind(DeliveryPipeline::class, static function (Application $app): DeliveryPipeline {
             $settings = $app->make(Settings::class);
-            $logger = $app->make(LoggerInterface::class);
+            $logger = $app->make(StructuredLogger::class);
             $completion = new AttemptCompletion(
                 $app->make(TransactionRunner::class),
                 $app->make(DeliveryRepository::class),
@@ -747,7 +789,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             $app->make(AuditLog::class),
             new BoundedRetryPolicy($app->make(RetryPolicy::class)),
             $app->make(Clock::class),
-            $app->make(LoggerInterface::class),
+            $app->make(StructuredLogger::class),
             $app->make(MetricsRecorder::class),
             $app->make(Settings::class)->recoveryBatch,
         ));
@@ -769,7 +811,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $app->make(WakeupNotifier::class),
                 $app->make(EventPublisher::class),
                 $app->make(Clock::class),
-                $app->make(LoggerInterface::class),
+                $app->make(StructuredLogger::class),
                 $settings->leaseSeconds,
                 $settings->recoveryBatch,
                 $settings->failedTenantBackoffSeconds,
@@ -794,7 +836,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $app->make(TenantConnectionResolver::class),
                 $app->make(TenantActivation::class),
                 $app->make(WorkerDatabase::class),
-                $app->make(LoggerInterface::class),
+                $app->make(StructuredLogger::class),
             );
         });
 
@@ -823,7 +865,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             $app->make(TenantActivation::class),
             $app->make(WorkerDatabase::class),
             $recover,
-            $app->make(LoggerInterface::class),
+            $app->make(StructuredLogger::class),
         );
     }
 
@@ -876,7 +918,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
             return new TenantScope(
                 $app->make(TenantDatabaseManager::class),
                 $app->make(ConnectionIdentityCheck::class),
-                $app->make(LoggerInterface::class),
+                $app->make(StructuredLogger::class),
                 // Only separate mode has per-tenant connections to close.
                 $separate ? static function (string $connection) use ($database): void {
                     $database->purge($connection);
@@ -888,7 +930,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
         $this->app->bind(ConnectionIdentityCheck::class, static fn (Application $app): ConnectionIdentityCheck => new ConnectionIdentityCheck(
             $app->make(DatabaseManager::class),
             $app->make(CurrentDatabaseName::class),
-            $app->make(LoggerInterface::class),
+            $app->make(StructuredLogger::class),
         ));
     }
 

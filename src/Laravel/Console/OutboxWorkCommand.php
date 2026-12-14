@@ -12,9 +12,9 @@ use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidConfiguration
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\TransportMisconfigured;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\UnsupportedDatabase;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Observability\StructuredLogger;
 use Gajendrarahul\ReliableMessaging\Laravel\Settings;
 use Illuminate\Console\Command;
-use Psr\Log\LoggerInterface;
 
 /**
  * Exit codes: 0 graceful stop, 1 runtime failure, 2 bad options or
@@ -80,7 +80,7 @@ final class OutboxWorkCommand extends Command
                 $this->output->isVerbose() ? $this->printDelivery(...) : null,
             );
         } catch (UnsupportedDatabase $e) {
-            $this->laravel->make(LoggerInterface::class)->critical('messaging.worker.capability_refused', ['reason' => $e->getMessage()]);
+            $this->laravel->make(StructuredLogger::class)->critical('messaging.worker.capability_refused', ['reason' => $e->getMessage()]);
             $this->components->error($e->getMessage());
 
             return 3;
