@@ -11,7 +11,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 
-/** FI-8, short form: an endpoint that keeps going up and down. */
+/**
+ * FI-8, short form: an endpoint that keeps going up and down. The breaker is off
+ * here so that this tests retries alone; FlappingEndpointWithBreakerTest has it on.
+ */
 final class FlappingEndpointTest extends DispatchTestCase
 {
     private const DELIVERIES = 60;
@@ -21,6 +24,7 @@ final class FlappingEndpointTest extends DispatchTestCase
     #[DataProvider('engines')]
     public function test_everything_ends_up_delivered_or_dead_lettered_within_its_attempts(string $server): void
     {
+        config()->set('reliable-messaging.circuit_breaker.enabled', false);
         $db = $this->dispatchDatabase($server);
         $this->pending($db, self::DELIVERIES, ['max_attempts' => self::MAX_ATTEMPTS]);
         $random = new Randomizer(new Mt19937(7));

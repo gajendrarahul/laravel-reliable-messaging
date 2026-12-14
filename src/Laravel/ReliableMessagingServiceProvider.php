@@ -89,6 +89,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Clock\SystemClock;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Capabilities\CapabilityDetector;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Capabilities\DbServerInfoProvider;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Capabilities\ServerInfoProvider;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\CircuitBreaker\DbCircuitBreaker;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Claiming\DbClaimStrategyFactory;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Claiming\MySqlSkipLockedClaimStrategy;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Claiming\PostgresSkipLockedClaimStrategy;
@@ -561,7 +562,20 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
     private function registerDispatch(): void
     {
         $this->app->bind(AttemptRepository::class, DbAttemptRepository::class);
-        $this->app->bind(CircuitBreaker::class, NoopCircuitBreaker::class);
+        $this->app->bind(CircuitBreaker::class, static function (Application $app): CircuitBreaker {
+            $circuit = $app->make(Settings::class)->circuit;
+
+            // Off only for diagnostics: everything is allowed and nothing is stored.
+            return $circuit->enabled
+                ? new DbCircuitBreaker(
+                    $app->make(DatabaseManager::class),
+                    $app->make(TableNames::class),
+                    $app->make(SqlDialectFactory::class),
+                    $circuit,
+                    $app->make(IdGenerator::class),
+                )
+                : new NoopCircuitBreaker;
+        });
         $this->app->singleton(TransportDriver::class, static function (Application $app): TransportDriver {
             $settings = $app->make(Settings::class);
 
@@ -617,10 +631,18 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                     $app->make(DeliveryRepository::class),
                     $app->make(MessageRepository::class),
                     $app->make(Clock::class),
+                    $app->make(EventPublisher::class),
                     $logger,
                     $settings->endpointDisabledDeferSeconds,
                 ),
-                new CircuitGate($app->make(CircuitBreaker::class), $app->make(DeliveryRepository::class)),
+                new CircuitGate(
+                    $app->make(CircuitBreaker::class),
+                    $app->make(DeliveryRepository::class),
+                    $app->make(RandomSource::class),
+                    $app->make(Clock::class),
+                    $app->make(EventPublisher::class),
+                    $logger,
+                ),
                 new BeginAttempt($app->make(DeliveryRepository::class), $settings->leaseSeconds),
                 new BuildRequest($app->make(MessageSerializer::class), $app->make(Clock::class), $settings->httpUserAgent),
                 new Sign($app->make(EndpointRepository::class), $app->make(SecretCipher::class), $app->make(SignatureSigner::class)),

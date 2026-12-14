@@ -10,8 +10,10 @@ use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\TransactionRunner;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\DeferReason;
+use Gajendrarahul\ReliableMessaging\Events\Outbox\DeliveryDeferred;
 use Gajendrarahul\ReliableMessaging\Tests\Support\FrozenClock;
 use Gajendrarahul\ReliableMessaging\Tests\Support\PipelineFixtures;
+use Gajendrarahul\ReliableMessaging\Tests\Support\RecordingEventPublisher;
 use Gajendrarahul\ReliableMessaging\Tests\Support\RecordingLogger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -51,10 +53,18 @@ final class EndpointGateTest extends TestCase
             ->with($state->tenant, $state->delivery->id, $state->delivery->lease, 300, DeferReason::EndpointDisabled)
             ->willReturn($held);
 
-        $report = $this->gate($this->createStub(TransactionRunner::class), $deliveries)->handle($state);
+        $events = new RecordingEventPublisher;
+        $report = $this->gate($this->createStub(TransactionRunner::class), $deliveries, $events)->handle($state);
 
         self::assertSame($expected, $report?->result);
         self::assertNull($report->attempt);
+
+        $deferred = array_values(array_filter($events->published, static fn (object $e): bool => $e instanceof DeliveryDeferred));
+        self::assertCount($held ? 1 : 0, $deferred);
+
+        if ($held) {
+            self::assertSame(['endpoint_disabled', $state->delivery->id->value], [$deferred[0]->reason, $deferred[0]->deliveryId]);
+        }
     }
 
     /** Archived wins over disabled: it is never coming back. */
@@ -70,13 +80,14 @@ final class EndpointGateTest extends TestCase
         self::assertSame(DeliveryResult::Cancelled, $this->gate($transactions, $deliveries)->handle($state)?->result);
     }
 
-    private function gate(TransactionRunner $transactions, DeliveryRepository $deliveries): EndpointGate
+    private function gate(TransactionRunner $transactions, DeliveryRepository $deliveries, ?RecordingEventPublisher $events = null): EndpointGate
     {
         return new EndpointGate(
             $transactions,
             $deliveries,
             $this->createStub(MessageRepository::class),
             new FrozenClock,
+            $events ?? new RecordingEventPublisher,
             new RecordingLogger,
             300,
         );

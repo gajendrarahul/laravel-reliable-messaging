@@ -12,7 +12,9 @@ use Gajendrarahul\ReliableMessaging\Contracts\EventPublisher;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\RetryPolicy;
 use Gajendrarahul\ReliableMessaging\Contracts\TransactionRunner;
+use Gajendrarahul\ReliableMessaging\Domain\Circuit\CircuitChange;
 use Gajendrarahul\ReliableMessaging\Domain\Circuit\CircuitDecision;
+use Gajendrarahul\ReliableMessaging\Domain\Circuit\CircuitTransition;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\AttemptOutcome;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\AttemptRecord;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\CompletionCommand;
@@ -22,6 +24,8 @@ use Gajendrarahul\ReliableMessaging\Domain\Retry\RetryDecision;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Clock;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\EventBuffer;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
+use Gajendrarahul\ReliableMessaging\Events\Circuit\CircuitClosed;
+use Gajendrarahul\ReliableMessaging\Events\Circuit\CircuitOpened;
 use Gajendrarahul\ReliableMessaging\Events\Outbox\DeliveryAttemptFailed;
 use Gajendrarahul\ReliableMessaging\Events\Outbox\DeliveryDeadLettered;
 use Gajendrarahul\ReliableMessaging\Events\Outbox\DeliveryRetryScheduled;
@@ -105,14 +109,19 @@ final class AttemptCompletion
             }
 
             $this->attempts->record($state->tenant, $attempt);
-            $this->circuit->recordOutcome(
+            $change = $this->circuit->recordOutcome(
                 $state->tenant,
                 $state->delivery->endpointId,
                 $state->circuit ?? CircuitDecision::allow(),
                 $attempt->outcome,
+                $attempt->failureCode,
             );
             $settlement = $this->messages->settle($state->tenant, $state->delivery->messageId);
             $events->raise($this->event($state, $attempt));
+
+            if ($change !== null) {
+                $events->raise($this->circuitEvent($state, $change));
+            }
 
             if ($decision !== null) {
                 $events->raise($this->whatNext($state, $decision, $attempt));
@@ -167,6 +176,24 @@ final class AttemptCompletion
         }
 
         return DeliveryResult::Retry;
+    }
+
+    private function circuitEvent(DeliveryState $state, CircuitChange $change): CircuitOpened|CircuitClosed
+    {
+        $endpoint = $state->delivery->endpointId->value;
+
+        if ($change->transition === CircuitTransition::Closed) {
+            return new CircuitClosed($state->tenant->tenantId, $this->clock->now(), $state->workerId, $endpoint, (int) $change->openSeconds);
+        }
+
+        return new CircuitOpened(
+            $state->tenant->tenantId,
+            $this->clock->now(),
+            $state->workerId,
+            $endpoint,
+            $change->consecutiveFailures,
+            $change->nextProbeAt ?? $this->clock->now(),
+        );
     }
 
     /** After a failure: try again later, or give up. */
