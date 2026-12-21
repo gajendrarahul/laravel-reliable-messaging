@@ -45,7 +45,7 @@ Everything replayed is due at once unless you say otherwise, and a receiver that
 
 1. Fix the cause first, and check the receiver answers.
 2. Look before changing anything: add `--dry-run`.
-3. Replay a few (`--limit=10`) and watch them succeed.
+3. Replay a few (`--limit=10`) and watch them succeed. The command asks "Replay them?" and the default is no; answer yes, or add `--force` in a script.
 4. Replay the rest with `--spread`, long enough for the receiver. For example 10,000 deliveries with `--spread=1000` is about 10 a second.
 5. Repeat until nothing matches: one run takes at most 10,000.
 

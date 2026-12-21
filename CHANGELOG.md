@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Phase 0 foundation: Composer package `gajendrarahul/laravel-reliable-messaging` (namespace `Gajendrarahul\ReliableMessaging\`).
 - Service provider skeleton that merges and publishes `config/reliable-messaging.php` (tag `reliable-messaging-config`).
-- Tooling: PHPUnit suites, Orchestra Testbench, PHPStan level 9 with Larastan, Pint, deptrac layer rules, Infection.
+- Tooling: PHPUnit suites, Orchestra Testbench, PHPStan level 9 with Larastan, Pint, deptrac layer rules.
 - Custom PHPStan rules: engine-specific SQL only in `Infrastructure\Database`, `TenantContext` first on tenant-aware repositories, no operator comparison of signatures.
 - `docker-compose.test.yml` with PostgreSQL 15 and 18 and MySQL 8.4 and 9.
 - GitHub Actions CI with a pull-request matrix and a nightly full matrix.

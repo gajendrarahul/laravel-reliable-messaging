@@ -2,14 +2,31 @@
 
 Status: **planned**. P0 verifies the Composer resolution and P11 verifies the test results. Columns marked "planned" must be updated with real CI evidence before release.
 
+Phase 11 evidence (2026-12-21). All rows were run on the tree that has the OD-25 fix. Each run is the whole suite in Docker with `scripts/matrix.sh` (images from `docker/php/Dockerfile`, no `intl` extension, Redis up, Toxiproxy not reachable so the 8 `NetworkFaultTest` cases skip), against PostgreSQL 18 and MySQL 8.4 unless a row says otherwise. Logs: `build/matrix/` (not committed).
+
+| Run | Result |
+|---|---|
+| PHP 8.3.37, Laravel 13.48.0 | passed, 2522 tests, 25 skipped (8 Toxiproxy, 17 IDN tests that skip without `intl`), rerun 2026-12-21 on the tree after the OD-25 fix |
+| PHP 8.4.28, Laravel 13.48.0 | passed, 2522 tests, 25 skipped (8 Toxiproxy, 17 IDN tests that skip without `intl`), rerun 2026-12-21 on the tree after the OD-25 fix |
+| PHP 8.5.13, Laravel 13.48.0 | passed, 2522 tests, 25 skipped (8 Toxiproxy, 17 IDN tests that skip without `intl`), rerun 2026-12-21 on the tree after the OD-25 fix |
+| PHP 8.4.28, Laravel 12.77.0 (stable dependencies) | passed, 2522 tests, 25 skipped (8 Toxiproxy, 17 IDN tests that skip without the `intl` extension). With `intl` (`lrm-php:8.4-intl`), `tests/Security` and `tests/Unit`: 1405 tests, 0 skipped |
+| PHP 8.5.13, Laravel 12.77.0 (stable dependencies) | passed, 2522 tests, 25 skipped (same reasons). With `intl`, `tests/Security` and `tests/Unit`: 1405 tests, 0 skipped |
+| PHP 8.6.0, Laravel 13 (host, `composer ci`, 2026-12-16) | passed, 2519 tests, 15 skipped |
+| PHP 8.3.37, Laravel 12.77.0, lowest dependencies, no `intl` | passed, 2522 tests, 25 skipped (2026-12-21, after the OD-25 fix); PHPStan passes |
+| PHP 8.3.37, Laravel 13.48.0, **PostgreSQL 15 and MySQL 9.7.4** | 1 failure, a test that only understood MySQL 8.4's EXPLAIN format; fixed, and that test file passes on both |
+
+Fixed (OD-25): `UrlPolicy` used `function_exists('idn_to_ascii')`, which `symfony/polyfill-intl-idn` also defines, and the lowest set resolves that polyfill to v1.15.0, which accepts hosts that `intl` rejects (bad punycode, zero-width joiner, mixed right-to-left text). It now checks `extension_loaded('intl')`, so without the extension a non-ASCII host is refused. The IDN conversion tests skip without `intl`.
+
+Not run in Phase 11: PostgreSQL 16 and 17, the lowest set against PostgreSQL 15 and MySQL 8.4 as CI does it (CI has not run this phase), and anything with `intl` installed or Toxiproxy reachable. The table below stays "planned" for every cell that was not run.
+
 Local evidence so far (P1, 2026-12-11): the full suite passes on PHP 8.3 with Laravel 12.77.0 (lowest) and 13.46.0 (stable), and on PHP 8.6 with Laravel 13, each against PostgreSQL 15 and 18 and MySQL 8.4 and 9. CI has not run yet.
 
 ## PHP × Laravel
 
 | | PHP 8.3 | PHP 8.4 | PHP 8.5 | PHP 8.6 |
 |---|---|---|---|---|
-| Laravel 12 | planned | planned | planned | ✗ (not declared by Laravel) |
-| Laravel 13 | planned | planned | planned | allowed-failure CI only |
+| Laravel 12 | lowest: passed (P11) | passed (P11, stable) | passed (P11, stable) | ✗ (not declared by Laravel) |
+| Laravel 13 | passed (P11, 2026-12-17) | passed (P11) | passed (P11) | passed locally, allowed-failure in CI |
 
 Laravel 11 is not supported. Its security support ended on 2026-03-12 and Composer refuses to install it by default (ACR-001, decided 2026-12-11).
 
@@ -17,13 +34,13 @@ Laravel 11 is not supported. Its security support ended on 2026-03-12 and Compos
 
 | Engine | Version | Status | Notes |
 |---|---|---|---|
-| PostgreSQL | 18 | Certified (planned) | |
+| PostgreSQL | 18 | Passed (P11) | |
 | PostgreSQL | 17, 16 | Certified (planned) | Nightly matrix |
-| PostgreSQL | 15 | Certified (planned) | Oldest certified. Community EOL in November 2027. |
+| PostgreSQL | 15 | Passed (P11, PHP 8.3 + Laravel 13 only) | Oldest certified. Community EOL in November 2027. |
 | PostgreSQL | 9.5 – 14 | Runs with a WARNING | Not tested. 14 reached EOL in November 2026. |
 | PostgreSQL | < 9.5 | **Refused** | No SKIP LOCKED |
-| MySQL | 9.x (latest Innovation) | Certified (planned) | |
-| MySQL | 8.4 LTS | Certified (planned) | |
+| MySQL | 9.x (latest Innovation) | Passed (P11, 9.7.4, PHP 8.3 + Laravel 13 only) | EXPLAIN FORMAT=JSON defaults to format 2 here |
+| MySQL | 8.4 LTS | Passed (P11) | |
 | MySQL | 8.0.1 – 8.0.x | Runs with a WARNING | EOL April 2026, not tested |
 | MySQL | < 8.0.1 | **Refused** | No SKIP LOCKED |
 | MariaDB | any | **Refused** | OD-03 |
@@ -61,7 +78,6 @@ This is the `composer.json` in the repository. Every constraint was resolved wit
 },
 "require-dev": {
   "deptrac/deptrac": "^4.7",
-  "infection/infection": "^0.35",
   "larastan/larastan": "^3.9",
   "laravel/pint": "^1.24",
   "orchestra/testbench": "^10.0 || ^11.0",

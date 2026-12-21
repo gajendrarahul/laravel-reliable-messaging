@@ -32,3 +32,22 @@ Failpoints exist only in `Testing\Failpoints` and are referenced by `src/` throu
 | FI-9 | All workers killed for longer than the lease. Only `outbox:recover-expired` from the scheduler runs. | Leases recovered. Health WARNING appears and then clears. |
 | FI-10 | Chaos (S2): random kills every 2–10 s, 15 min, both engines | Drains to 0 non-terminal. Invariants hold. |
 | FI-11 | Separate mode: one tenant database dropped mid-run | The worker skips that tenant with backoff. Other tenants are unaffected. |
+
+## Where each scenario is tested (P11)
+
+| ID | Test | Notes |
+|---|---|---|
+| FI-1 | `Failure/WorkerCrashTest` | The kill is at the send, through a test seam in the transport, not a failpoint (below). |
+| FI-2, FI-3 | `Failure/CrashAfterResponseTest`, `Failure/WorkerCrashTest` | |
+| FI-4 | `Failure/LostConnectionDuringClaimTest` | |
+| FI-5 | `Failure/RecordingConsistencySoakTest` | 10,000 iterations by default, 30% host rollbacks. `LRM_TEST_SOAK_ITERATIONS`, `LRM_TEST_SEED`. |
+| FI-6, FI-7 | `Failure/InboxCrashTest`, `Integration/InboxFailpointTest` | |
+| FI-8 | `Failure/FlappingEndpointTest`, `Failure/FlappingEndpointWithBreakerTest` | Short form with a scripted endpoint. The 10-minute Toxiproxy form needs Toxiproxy, which cannot be reached from WSL. |
+| FI-9 | `Failure/AllWorkersDownTest` | |
+| FI-10 | `Failure/ChaosTest`, `scripts/chaos.sh` | 40 s and 1,200 deliveries by default, about 85 s for both engines. `scripts/chaos.sh 900` is the 15 minutes of S2. A failing run prints its seed (`LRM_TEST_SEED`). |
+| FI-11 | `Failure/TenantDatabaseDroppedMidRunTest` | |
+
+**Failpoints.** `src/` has no `Failpoint::hit()` call. The tests inject failures through seams that already exist
+(the transport, the audit log, the clock, process kills) and by changing rows, so there is no failpoint overhead to
+measure and no production branch to compile out. The paragraph above describes a design that was not needed.
+

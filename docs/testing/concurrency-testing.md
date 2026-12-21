@@ -14,7 +14,7 @@
 | `AbandonedAttemptTest` (C4) | 1 + kill | A begins, then `kill -9` during the receiver's delay | Recovery inserts `abandoned` #n. The retry gets #n+1. No gaps or duplicates. | n/a |
 | `SettleRaceTest` (C5) | 10 × `deliver-loop` | A message fanned out to 50 endpoints, all returning 200 | Message `completed` 100% over 50 repetitions | Remove `FOR UPDATE` in settle → it eventually fails (nightly) |
 | `ProbeExclusivityTest` (C6) | 16 × `probe-acquire` | Open circuit past `next_probe_at` | Exactly one AllowProbe | Remove the state guard → multiple probes |
-| `DeadlockSoakTest` (C7) | 12 mixed roles | 10 minutes of record + deliver + recover + replay | Deadlock counter delta = 0 (`pg_stat_database.deadlocks`; `Innodb_deadlocks` from `SHOW GLOBAL STATUS`, MySQL 8.0.x+) | n/a |
+| `DeadlockSoakTest` (C7) | 12 mixed roles | 10 minutes (`LRM_TEST_SOAK_SECONDS=600`; 25 s by default) of record + deliver + recover + replay | Deadlock counter delta = 0 (`pg_stat_database.deadlocks`; `lock_deadlocks` in `information_schema.innodb_metrics`, which needs the PROCESS privilege; `Innodb_deadlocks` is not a status variable in MySQL 8.4) | n/a |
 | `ConcurrentIdempotentRecordingTest` | 20 × `record-loop` | Same key | 1 row. The others report duplicate. | n/a |
 | `InboxDedupConcurrencyTest` | 50 × `ingest-loop` (HTTP) | Same signed request | 1 row, `duplicate_count = 49`, all 202 | n/a |
 | `RecoveryVsCompletionTest` | 2 | A in T4 holding the row lock just after its lease expired; R recovers | R skips the row (SKIP LOCKED) and A commits `delivered` | n/a |

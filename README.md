@@ -40,7 +40,6 @@ LRM_TEST_DATABASES=pgsql15,pgsql18,mysql84,mysql9 LRM_TEST_REDIS_PORT=63790 LRM_
 | `composer analyse` | PHPStan (level 9, Larastan, custom rules) |
 | `composer deptrac` | layer rules |
 | `composer format` | Pint (fix) |
-| `composer mutation` | Infection on `src/Domain` (needs pcov or Xdebug) |
 
 ## License
 

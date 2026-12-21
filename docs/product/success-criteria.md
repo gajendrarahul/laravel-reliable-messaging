@@ -27,7 +27,7 @@ v1.0 is releasable only when every criterion below holds. Each one names its ver
 |---|---|---|
 | S10 | PHPStan level 9 with no baseline entries for `src/` | CI |
 | S11 | The full suite is green on the matrix: PHP 8.3/8.4/8.5 × Laravel 12/13 × PostgreSQL 15/18 × MySQL 8.4/9.x | CI matrix ([compatibility-matrix](../release/compatibility-matrix.md)) |
-| S12 | Line coverage ≥ 90% for `src/Domain` and `src/Application`, and ≥ 80% overall. Mutation score indicator ≥ 75% for `src/Domain` (Infection) | CI reports |
+| S12 | Line coverage ≥ 90% for `src/Domain` and `src/Application`, and ≥ 80% overall. Mutation score indicator ≥ 75% for `src/Domain` (Infection; not run in CI at present, OD-24) | CI reports |
 | S13 | deptrac reports 0 violations | CI |
 
 ## Performance (targets, not results)

@@ -7,7 +7,7 @@ Copy this list into the release issue and check off each item with an evidence l
 - [ ] Concurrency (long), failure injection FI-1…FI-11 and chaos (S2) are green on both engines within the last 7 days
 - [ ] Security suite green, `composer audit` clean, canary test 0 hits
 - [ ] PHPStan level 9 with no `src/` baseline entries, Pint clean, deptrac 0 violations
-- [ ] Mutation MSI ≥ 75% for `src/Domain`
+- [ ] Mutation MSI ≥ 75% for `src/Domain` (Infection is removed for now, OD-24: restore it, or run it in a throwaway copy, see [mutation-baseline](../testing/mutation-baseline.md))
 - [ ] Coverage thresholds met (S12)
 - [ ] Fresh-install test green on Laravel 12 and 13 with PostgreSQL and MySQL
 

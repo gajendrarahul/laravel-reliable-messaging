@@ -1,6 +1,6 @@
 # Where the work stands
 
-Last updated: 2026-12-14 (Phase 9 pushed; Phase 10 pushed, waiting for review).
+Last updated: 2026-12-21 (Phase 10 pushed; **Phase 11 is committed locally in seven commits (`a76ff89` to `acf98dd`) plus a docs commit, not pushed, waiting for review**; `3e5f7dd` (docs only) is local too and was deliberately not pushed).
 
 ## Done
 
@@ -18,7 +18,25 @@ Last updated: 2026-12-14 (Phase 9 pushed; Phase 10 pushed, waiting for review).
 | 9: Circuit breaker and `outbox:status` | pushed (`15cc07e..0a8219c`, five commits, each passed `composer ci`) | [phase-09](reports/phase-09-report.md) |
 | 10: Observability and developer experience | pushed (`0a8219c..c359d6b`, nine commits, each passed `composer ci`), **waiting for review** | [phase-10](reports/phase-10-report.md) |
 
-## Next: review Phase 10, then Phase 11 after the maintainer approves it
+## Phase 11 (committed locally, not approved, **nothing pushed**)
+
+Report: [phase-11](reports/phase-11-report.md). Read it first. The maintainer said not to push `3e5f7dd` (docs only). The Phase 11 commits sit on top of it, so ask before pushing anything. Each commit passed `composer ci` on its own (PHP 8.6, `pgsql18`, `mysql84`, Redis): the replay lock-order fix, the `UrlPolicy` intl fix, two test commits, the Infection removal, the PHP images and `scripts/matrix.sh`, the benchmarks, then the docs.
+
+Done: S1, S2, S3, C7 soaks, FI-9, FI-11, runbook rehearsal, EXPLAIN tests, mutation 87%, benchmarks B1 to B7, B11, B12 on both engines (`benchmarks/results/2026-12-15-wsl2-i7-1360p/`), PHPStan, Pint and deptrac clean. One product bug found and fixed: concurrent replays could deadlock on MySQL (`SqlDialect::lockInPrimaryKeyOrder`, `ReplayLockOrderTest`).
+
+**Since then (2026-12-16):** `composer ci` passes on the final tree (2519 tests, 15 skipped). A first run failed because the laptop slept mid-soak; the two long tests now use the monotonic clock. Infection is removed until `colinodell/json5` is fixed (maintainer's decision, OD-24), so `composer audit` is clean.
+
+**Matrix (2026-12-17, run with `scripts/matrix.sh`, logs in `build/matrix/`, not committed; the 2026-12-21 reruns are described below):** PHP 8.3, 8.4 and 8.5 with Laravel 13.48 all pass (2521 tests, 8 skipped for Toxiproxy) on `pgsql18` and `mysql84`. PHP 8.3 with Laravel 13 on `pgsql15` and `mysql9` had one failure, a test that only read MySQL 8.4's EXPLAIN JSON; fixed in `RecoveryAndDeadLetterExplainTest` and that file passes on both. PHP 8.3 with the lowest Laravel 12 (12.77) had **7 failures**: `UrlPolicy` treats `symfony/polyfill-intl-idn` as the `intl` extension, and the lowest set's v1.15.0 is too lenient. Recorded as OD-25 and **fixed on 2026-12-21** with option (a) (`extension_loaded('intl')` in `UrlPolicy`). The Laravel 13 rows were rerun after it and pass. The same run's 4 PHPStan errors (three test files) are fixed and PHPStan passes on the lowest set. `composer ci` passes on the tree with these test edits (2026-12-17, PHP 8.6, `pgsql18`, `mysql84`, Redis: 2519 tests, 15 skipped).
+
+**Not done**
+1. OD-25 is fixed (option a in `UrlPolicy`, commit `d140494`; maintainer to confirm) and Laravel 12 lowest passes (2026-12-21, 2522 tests, 25 skipped, PHPStan clean). Laravel 13 on PHP 8.3, 8.4 and 8.5 was rerun on the fixed tree and passes (2522 tests, 25 skipped). Laravel 12.77 with stable dependencies passes on PHP 8.4 and 8.5 (2522 tests, 25 skipped, 17 of them IDN tests that skip without `intl`; with `intl`, Security and Unit pass with 0 skipped; `MATRIX_REQUIRE='orchestra/testbench:^10.0' scripts/matrix.sh ...`, `pgsql18` and `mysql84`; 2026-12-21). Not run at all: PostgreSQL 16 and 17, anything with `intl` installed.
+2. `docs/release/compatibility-matrix.md` lists the runs above; cells not run still say "planned".
+3. S16 was run to about 179k to 200k deliveries, not 1M.
+4. The work is committed locally, not pushed. Wait for the maintainer to review and to say when to push (this includes `3e5f7dd`).
+
+Practical notes: the test containers (`lrm-test-*`) keep their data on tmpfs and stop when Docker or WSL restarts: `docker start lrm-test-pgsql18-1 lrm-test-mysql84-1 lrm-test-redis-1 lrm-test-toxiproxy-1`. Run phpunit with `</dev/null`. Do not run two database test runs at once.
+
+## Phase 10 (pushed, waiting for review)
 
 **Phase 10 is pushed to `main` in nine commits (`0b126f4` to `c359d6b`).** Each commit passed `composer ci` on its own (PHP 8.6, `pgsql18`, `mysql84`; the last has 2409 tests, 15 skipped). It has not been run on PHP 8.3, 8.4 or 8.5, or on `pgsql15` and `mysql9`. Commit as the repository owner, with no AI trailer. A review of the diff (`/code-review high`) found eight things, all fixed or documented (I-92 to I-97).
 
