@@ -1,0 +1,5 @@
+b6   workers=1 batch=50 deliveries=200000                 #1 delivered                                  200000.000 deliveries
+b6   workers=1 batch=50 deliveries=200000                 #1 rss_at_10_percent                           73864.000 KiB
+b6   workers=1 batch=50 deliveries=200000                 #1 rss_at_end                                  73864.000 KiB
+b6   workers=1 batch=50 deliveries=200000                 #1 rss_growth                                      0.000 %
+b6   workers=1 batch=50 deliveries=200000                 #1 deliveries_between_the_samples             179838.000 deliveries

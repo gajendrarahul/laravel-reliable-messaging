@@ -1,0 +1,270 @@
+scenario,configuration,repeat,metric,value,unit
+b1,"processes=1 endpoints=1 payload_kib=1",1,messages_per_second,407.569,msg/s
+b2,"processes=1 endpoints=1 payload_kib=1",1,deliveries_planned_per_second,407.569,deliveries/s
+b1,"processes=1 endpoints=1 payload_kib=1",2,messages_per_second,409.048,msg/s
+b2,"processes=1 endpoints=1 payload_kib=1",2,deliveries_planned_per_second,409.048,deliveries/s
+b1,"processes=1 endpoints=1 payload_kib=1",3,messages_per_second,322.068,msg/s
+b2,"processes=1 endpoints=1 payload_kib=1",3,deliveries_planned_per_second,322.068,deliveries/s
+b1,"processes=4 endpoints=1 payload_kib=1",1,messages_per_second,719.464,msg/s
+b2,"processes=4 endpoints=1 payload_kib=1",1,deliveries_planned_per_second,719.464,deliveries/s
+b1,"processes=4 endpoints=1 payload_kib=1",2,messages_per_second,808.656,msg/s
+b2,"processes=4 endpoints=1 payload_kib=1",2,deliveries_planned_per_second,808.656,deliveries/s
+b1,"processes=4 endpoints=1 payload_kib=1",3,messages_per_second,776.914,msg/s
+b2,"processes=4 endpoints=1 payload_kib=1",3,deliveries_planned_per_second,776.914,deliveries/s
+b1,"processes=16 endpoints=1 payload_kib=1",1,messages_per_second,1274.007,msg/s
+b2,"processes=16 endpoints=1 payload_kib=1",1,deliveries_planned_per_second,1274.007,deliveries/s
+b1,"processes=16 endpoints=1 payload_kib=1",2,messages_per_second,1302.343,msg/s
+b2,"processes=16 endpoints=1 payload_kib=1",2,deliveries_planned_per_second,1302.343,deliveries/s
+b1,"processes=16 endpoints=1 payload_kib=1",3,messages_per_second,1289.303,msg/s
+b2,"processes=16 endpoints=1 payload_kib=1",3,deliveries_planned_per_second,1289.303,deliveries/s
+b1,"processes=4 endpoints=0 payload_kib=1",1,messages_per_second,1071.047,msg/s
+b2,"processes=4 endpoints=0 payload_kib=1",1,deliveries_planned_per_second,0.000,deliveries/s
+b1,"processes=4 endpoints=0 payload_kib=1",2,messages_per_second,933.820,msg/s
+b2,"processes=4 endpoints=0 payload_kib=1",2,deliveries_planned_per_second,0.000,deliveries/s
+b1,"processes=4 endpoints=0 payload_kib=1",3,messages_per_second,1069.092,msg/s
+b2,"processes=4 endpoints=0 payload_kib=1",3,deliveries_planned_per_second,0.000,deliveries/s
+b1,"processes=4 endpoints=10 payload_kib=1",1,messages_per_second,742.104,msg/s
+b2,"processes=4 endpoints=10 payload_kib=1",1,deliveries_planned_per_second,7421.044,deliveries/s
+b1,"processes=4 endpoints=10 payload_kib=1",2,messages_per_second,735.030,msg/s
+b2,"processes=4 endpoints=10 payload_kib=1",2,deliveries_planned_per_second,7350.300,deliveries/s
+b1,"processes=4 endpoints=10 payload_kib=1",3,messages_per_second,739.860,msg/s
+b2,"processes=4 endpoints=10 payload_kib=1",3,deliveries_planned_per_second,7398.605,deliveries/s
+b1,"processes=4 endpoints=50 payload_kib=1",1,messages_per_second,558.370,msg/s
+b2,"processes=4 endpoints=50 payload_kib=1",1,deliveries_planned_per_second,27918.486,deliveries/s
+b1,"processes=4 endpoints=50 payload_kib=1",2,messages_per_second,550.618,msg/s
+b2,"processes=4 endpoints=50 payload_kib=1",2,deliveries_planned_per_second,27530.884,deliveries/s
+b1,"processes=4 endpoints=50 payload_kib=1",3,messages_per_second,545.543,msg/s
+b2,"processes=4 endpoints=50 payload_kib=1",3,deliveries_planned_per_second,27277.158,deliveries/s
+b1,"processes=4 endpoints=1 payload_kib=16",1,messages_per_second,682.998,msg/s
+b2,"processes=4 endpoints=1 payload_kib=16",1,deliveries_planned_per_second,682.998,deliveries/s
+b1,"processes=4 endpoints=1 payload_kib=16",2,messages_per_second,727.930,msg/s
+b2,"processes=4 endpoints=1 payload_kib=16",2,deliveries_planned_per_second,727.930,deliveries/s
+b1,"processes=4 endpoints=1 payload_kib=16",3,messages_per_second,691.305,msg/s
+b2,"processes=4 endpoints=1 payload_kib=16",3,deliveries_planned_per_second,691.305,deliveries/s
+b1,"processes=4 endpoints=1 payload_kib=240",1,messages_per_second,205.169,msg/s
+b2,"processes=4 endpoints=1 payload_kib=240",1,deliveries_planned_per_second,205.169,deliveries/s
+b1,"processes=4 endpoints=1 payload_kib=240",2,messages_per_second,232.412,msg/s
+b2,"processes=4 endpoints=1 payload_kib=240",2,deliveries_planned_per_second,232.412,deliveries/s
+b1,"processes=4 endpoints=1 payload_kib=240",3,messages_per_second,248.606,msg/s
+b2,"processes=4 endpoints=1 payload_kib=240",3,deliveries_planned_per_second,248.606,deliveries/s
+b3,"workers=1 batch=10",1,delivered_when_the_window_ended,2505.000,deliveries
+b3,"workers=1 batch=10",1,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=1 batch=10",1,attempts_per_second,128.171,attempts/s
+b3,"workers=1 batch=10",1,backlog_left_when_the_window_ended,97490.000,deliveries
+b4,"workers=1 batch=10",1,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=1 batch=10",1,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=1 batch=10",1,deadlocks,0.000,deadlocks
+b3,"workers=1 batch=10",2,delivered_when_the_window_ended,2790.000,deliveries
+b3,"workers=1 batch=10",2,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=1 batch=10",2,attempts_per_second,144.099,attempts/s
+b3,"workers=1 batch=10",2,backlog_left_when_the_window_ended,97210.000,deliveries
+b4,"workers=1 batch=10",2,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=1 batch=10",2,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=1 batch=10",2,deadlocks,0.000,deadlocks
+b3,"workers=1 batch=10",3,delivered_when_the_window_ended,2759.000,deliveries
+b3,"workers=1 batch=10",3,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=1 batch=10",3,attempts_per_second,137.388,attempts/s
+b3,"workers=1 batch=10",3,backlog_left_when_the_window_ended,97240.000,deliveries
+b4,"workers=1 batch=10",3,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=1 batch=10",3,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=1 batch=10",3,deadlocks,0.000,deadlocks
+b3,"workers=4 batch=10",1,delivered_when_the_window_ended,5092.000,deliveries
+b3,"workers=4 batch=10",1,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=4 batch=10",1,attempts_per_second,266.874,attempts/s
+b3,"workers=4 batch=10",1,backlog_left_when_the_window_ended,94880.000,deliveries
+b4,"workers=4 batch=10",1,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=4 batch=10",1,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=4 batch=10",1,deadlocks,0.000,deadlocks
+b3,"workers=4 batch=10",2,delivered_when_the_window_ended,5607.000,deliveries
+b3,"workers=4 batch=10",2,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=4 batch=10",2,attempts_per_second,282.299,attempts/s
+b3,"workers=4 batch=10",2,backlog_left_when_the_window_ended,94380.000,deliveries
+b4,"workers=4 batch=10",2,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=4 batch=10",2,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=4 batch=10",2,deadlocks,0.000,deadlocks
+b3,"workers=4 batch=10",3,delivered_when_the_window_ended,5151.000,deliveries
+b3,"workers=4 batch=10",3,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=4 batch=10",3,attempts_per_second,253.124,attempts/s
+b3,"workers=4 batch=10",3,backlog_left_when_the_window_ended,94830.000,deliveries
+b4,"workers=4 batch=10",3,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=4 batch=10",3,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=4 batch=10",3,deadlocks,0.000,deadlocks
+b3,"workers=8 batch=10",1,delivered_when_the_window_ended,6423.000,deliveries
+b3,"workers=8 batch=10",1,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=8 batch=10",1,attempts_per_second,321.912,attempts/s
+b3,"workers=8 batch=10",1,backlog_left_when_the_window_ended,93520.000,deliveries
+b4,"workers=8 batch=10",1,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=8 batch=10",1,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=8 batch=10",1,deadlocks,0.000,deadlocks
+b3,"workers=8 batch=10",2,delivered_when_the_window_ended,6485.000,deliveries
+b3,"workers=8 batch=10",2,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=8 batch=10",2,attempts_per_second,327.355,attempts/s
+b3,"workers=8 batch=10",2,backlog_left_when_the_window_ended,93450.000,deliveries
+b4,"workers=8 batch=10",2,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=8 batch=10",2,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=8 batch=10",2,deadlocks,0.000,deadlocks
+b3,"workers=8 batch=10",3,delivered_when_the_window_ended,6476.000,deliveries
+b3,"workers=8 batch=10",3,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=8 batch=10",3,attempts_per_second,323.735,attempts/s
+b3,"workers=8 batch=10",3,backlog_left_when_the_window_ended,93500.000,deliveries
+b4,"workers=8 batch=10",3,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=8 batch=10",3,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=8 batch=10",3,deadlocks,0.000,deadlocks
+b3,"workers=16 batch=10",1,delivered_when_the_window_ended,8931.000,deliveries
+b3,"workers=16 batch=10",1,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=16 batch=10",1,attempts_per_second,455.938,attempts/s
+b3,"workers=16 batch=10",1,backlog_left_when_the_window_ended,91010.000,deliveries
+b4,"workers=16 batch=10",1,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=16 batch=10",1,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=16 batch=10",1,deadlocks,0.000,deadlocks
+b3,"workers=16 batch=10",2,delivered_when_the_window_ended,9016.000,deliveries
+b3,"workers=16 batch=10",2,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=16 batch=10",2,attempts_per_second,452.649,attempts/s
+b3,"workers=16 batch=10",2,backlog_left_when_the_window_ended,90880.000,deliveries
+b4,"workers=16 batch=10",2,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=16 batch=10",2,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=16 batch=10",2,deadlocks,0.000,deadlocks
+b3,"workers=16 batch=10",3,delivered_when_the_window_ended,8942.000,deliveries
+b3,"workers=16 batch=10",3,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=16 batch=10",3,attempts_per_second,450.611,attempts/s
+b3,"workers=16 batch=10",3,backlog_left_when_the_window_ended,91000.000,deliveries
+b4,"workers=16 batch=10",3,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=16 batch=10",3,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=16 batch=10",3,deadlocks,0.000,deadlocks
+b3,"workers=32 batch=10",1,delivered_when_the_window_ended,11622.000,deliveries
+b3,"workers=32 batch=10",1,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=32 batch=10",1,attempts_per_second,616.615,attempts/s
+b3,"workers=32 batch=10",1,backlog_left_when_the_window_ended,88200.000,deliveries
+b4,"workers=32 batch=10",1,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=32 batch=10",1,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=32 batch=10",1,deadlocks,0.000,deadlocks
+b3,"workers=32 batch=10",2,delivered_when_the_window_ended,12149.000,deliveries
+b3,"workers=32 batch=10",2,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=32 batch=10",2,attempts_per_second,615.490,attempts/s
+b3,"workers=32 batch=10",2,backlog_left_when_the_window_ended,87730.000,deliveries
+b4,"workers=32 batch=10",2,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=32 batch=10",2,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=32 batch=10",2,deadlocks,0.000,deadlocks
+b3,"workers=32 batch=10",3,delivered_when_the_window_ended,12279.000,deliveries
+b3,"workers=32 batch=10",3,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=32 batch=10",3,attempts_per_second,628.954,attempts/s
+b3,"workers=32 batch=10",3,backlog_left_when_the_window_ended,87540.000,deliveries
+b4,"workers=32 batch=10",3,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=32 batch=10",3,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=32 batch=10",3,deadlocks,0.000,deadlocks
+b3,"workers=4 batch=1",1,delivered_when_the_window_ended,4316.000,deliveries
+b3,"workers=4 batch=1",1,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=4 batch=1",1,attempts_per_second,217.189,attempts/s
+b3,"workers=4 batch=1",1,backlog_left_when_the_window_ended,95683.000,deliveries
+b4,"workers=4 batch=1",1,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=4 batch=1",1,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=4 batch=1",1,deadlocks,0.000,deadlocks
+b3,"workers=4 batch=1",2,delivered_when_the_window_ended,4384.000,deliveries
+b3,"workers=4 batch=1",2,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=4 batch=1",2,attempts_per_second,217.073,attempts/s
+b3,"workers=4 batch=1",2,backlog_left_when_the_window_ended,95615.000,deliveries
+b4,"workers=4 batch=1",2,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=4 batch=1",2,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=4 batch=1",2,deadlocks,0.000,deadlocks
+b3,"workers=4 batch=1",3,delivered_when_the_window_ended,4527.000,deliveries
+b3,"workers=4 batch=1",3,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=4 batch=1",3,attempts_per_second,227.116,attempts/s
+b3,"workers=4 batch=1",3,backlog_left_when_the_window_ended,95470.000,deliveries
+b4,"workers=4 batch=1",3,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=4 batch=1",3,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=4 batch=1",3,deadlocks,0.000,deadlocks
+b3,"workers=4 batch=50",1,delivered_when_the_window_ended,5160.000,deliveries
+b3,"workers=4 batch=50",1,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=4 batch=50",1,attempts_per_second,252.972,attempts/s
+b3,"workers=4 batch=50",1,backlog_left_when_the_window_ended,94800.000,deliveries
+b4,"workers=4 batch=50",1,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=4 batch=50",1,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=4 batch=50",1,deadlocks,0.000,deadlocks
+b3,"workers=4 batch=50",2,delivered_when_the_window_ended,5131.000,deliveries
+b3,"workers=4 batch=50",2,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=4 batch=50",2,attempts_per_second,247.500,attempts/s
+b3,"workers=4 batch=50",2,backlog_left_when_the_window_ended,94800.000,deliveries
+b4,"workers=4 batch=50",2,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=4 batch=50",2,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=4 batch=50",2,deadlocks,0.000,deadlocks
+b3,"workers=4 batch=50",3,delivered_when_the_window_ended,5094.000,deliveries
+b3,"workers=4 batch=50",3,dead_lettered_when_the_window_ended,0.000,deliveries
+b3,"workers=4 batch=50",3,attempts_per_second,267.090,attempts/s
+b3,"workers=4 batch=50",3,backlog_left_when_the_window_ended,94800.000,deliveries
+b4,"workers=4 batch=50",3,sessions_waiting_for_a_lock_mean,0.000,sessions
+b4,"workers=4 batch=50",3,sessions_waiting_for_a_lock_max,0.000,sessions
+b4,"workers=4 batch=50",3,deadlocks,0.000,deadlocks
+b7,"workers=8 batch=10 failing=0% breaker=off",1,delivered_when_the_window_ended,6205.000,deliveries
+b7,"workers=8 batch=10 failing=0% breaker=off",1,dead_lettered_when_the_window_ended,0.000,deliveries
+b7,"workers=8 batch=10 failing=0% breaker=off",1,attempts_per_second,305.426,attempts/s
+b7,"workers=8 batch=10 failing=0% breaker=off",1,backlog_left_when_the_window_ended,93760.000,deliveries
+b7,"workers=8 batch=10 failing=0% breaker=off",2,delivered_when_the_window_ended,6572.000,deliveries
+b7,"workers=8 batch=10 failing=0% breaker=off",2,dead_lettered_when_the_window_ended,0.000,deliveries
+b7,"workers=8 batch=10 failing=0% breaker=off",2,attempts_per_second,333.830,attempts/s
+b7,"workers=8 batch=10 failing=0% breaker=off",2,backlog_left_when_the_window_ended,93370.000,deliveries
+b7,"workers=8 batch=10 failing=0% breaker=off",3,delivered_when_the_window_ended,6778.000,deliveries
+b7,"workers=8 batch=10 failing=0% breaker=off",3,dead_lettered_when_the_window_ended,0.000,deliveries
+b7,"workers=8 batch=10 failing=0% breaker=off",3,attempts_per_second,338.322,attempts/s
+b7,"workers=8 batch=10 failing=0% breaker=off",3,backlog_left_when_the_window_ended,93200.000,deliveries
+b7,"workers=8 batch=10 failing=50% breaker=off",1,delivered_when_the_window_ended,3466.000,deliveries
+b7,"workers=8 batch=10 failing=50% breaker=off",1,dead_lettered_when_the_window_ended,0.000,deliveries
+b7,"workers=8 batch=10 failing=50% breaker=off",1,attempts_per_second,349.199,attempts/s
+b7,"workers=8 batch=10 failing=50% breaker=off",1,backlog_left_when_the_window_ended,96044.000,deliveries
+b7,"workers=8 batch=10 failing=50% breaker=off",2,delivered_when_the_window_ended,3268.000,deliveries
+b7,"workers=8 batch=10 failing=50% breaker=off",2,dead_lettered_when_the_window_ended,0.000,deliveries
+b7,"workers=8 batch=10 failing=50% breaker=off",2,attempts_per_second,330.748,attempts/s
+b7,"workers=8 batch=10 failing=50% breaker=off",2,backlog_left_when_the_window_ended,96225.000,deliveries
+b7,"workers=8 batch=10 failing=50% breaker=off",3,delivered_when_the_window_ended,3445.000,deliveries
+b7,"workers=8 batch=10 failing=50% breaker=off",3,dead_lettered_when_the_window_ended,0.000,deliveries
+b7,"workers=8 batch=10 failing=50% breaker=off",3,attempts_per_second,347.364,attempts/s
+b7,"workers=8 batch=10 failing=50% breaker=off",3,backlog_left_when_the_window_ended,96052.000,deliveries
+b7,"workers=8 batch=10 failing=50% breaker=on",1,delivered_when_the_window_ended,70.000,deliveries
+b7,"workers=8 batch=10 failing=50% breaker=on",1,dead_lettered_when_the_window_ended,0.000,deliveries
+b7,"workers=8 batch=10 failing=50% breaker=on",1,attempts_per_second,0.000,attempts/s
+b7,"workers=8 batch=10 failing=50% breaker=on",1,backlog_left_when_the_window_ended,82470.000,deliveries
+b7,"workers=8 batch=10 failing=50% breaker=on",2,delivered_when_the_window_ended,5.000,deliveries
+b7,"workers=8 batch=10 failing=50% breaker=on",2,dead_lettered_when_the_window_ended,0.000,deliveries
+b7,"workers=8 batch=10 failing=50% breaker=on",2,attempts_per_second,0.000,attempts/s
+b7,"workers=8 batch=10 failing=50% breaker=on",2,backlog_left_when_the_window_ended,81410.000,deliveries
+b7,"workers=8 batch=10 failing=50% breaker=on",3,delivered_when_the_window_ended,26.000,deliveries
+b7,"workers=8 batch=10 failing=50% breaker=on",3,dead_lettered_when_the_window_ended,0.000,deliveries
+b7,"workers=8 batch=10 failing=50% breaker=on",3,attempts_per_second,0.000,attempts/s
+b7,"workers=8 batch=10 failing=50% breaker=on",3,backlog_left_when_the_window_ended,81194.000,deliveries
+b11,"workers=8 batch=10 terminal_rows=0 pending=10000",1,claim_p50,7.931,ms
+b11,"workers=8 batch=10 terminal_rows=0 pending=10000",1,claim_p95,10.227,ms
+b11,"workers=8 batch=10 terminal_rows=0 pending=10000",1,claim_p99,15.354,ms
+b11,"workers=8 batch=10 terminal_rows=0 pending=10000",1,claims,1003.000,claims
+b11,"workers=8 batch=10 terminal_rows=0 pending=10000",1,claims_per_second,714.899,claims/s
+b11,"workers=8 batch=10 terminal_rows=0 pending=10000",2,claim_p50,8.154,ms
+b11,"workers=8 batch=10 terminal_rows=0 pending=10000",2,claim_p95,11.597,ms
+b11,"workers=8 batch=10 terminal_rows=0 pending=10000",2,claim_p99,16.719,ms
+b11,"workers=8 batch=10 terminal_rows=0 pending=10000",2,claims,1000.000,claims
+b11,"workers=8 batch=10 terminal_rows=0 pending=10000",2,claims_per_second,665.459,claims/s
+b11,"workers=8 batch=10 terminal_rows=0 pending=10000",3,claim_p50,8.717,ms
+b11,"workers=8 batch=10 terminal_rows=0 pending=10000",3,claim_p95,11.409,ms
+b11,"workers=8 batch=10 terminal_rows=0 pending=10000",3,claim_p99,15.108,ms
+b11,"workers=8 batch=10 terminal_rows=0 pending=10000",3,claims,1001.000,claims
+b11,"workers=8 batch=10 terminal_rows=0 pending=10000",3,claims_per_second,624.445,claims/s
+b11,"workers=8 batch=10 terminal_rows=1000000 pending=10000",1,claim_p50,11.381,ms
+b11,"workers=8 batch=10 terminal_rows=1000000 pending=10000",1,claim_p95,15.410,ms
+b11,"workers=8 batch=10 terminal_rows=1000000 pending=10000",1,claim_p99,28.332,ms
+b11,"workers=8 batch=10 terminal_rows=1000000 pending=10000",1,claims,1000.000,claims
+b11,"workers=8 batch=10 terminal_rows=1000000 pending=10000",1,claims_per_second,498.487,claims/s
+b11,"workers=8 batch=10 terminal_rows=1000000 pending=10000",2,claim_p50,9.411,ms
+b11,"workers=8 batch=10 terminal_rows=1000000 pending=10000",2,claim_p95,16.016,ms
+b11,"workers=8 batch=10 terminal_rows=1000000 pending=10000",2,claim_p99,33.621,ms
+b11,"workers=8 batch=10 terminal_rows=1000000 pending=10000",2,claims,1000.000,claims
+b11,"workers=8 batch=10 terminal_rows=1000000 pending=10000",2,claims_per_second,554.265,claims/s
+b11,"workers=8 batch=10 terminal_rows=1000000 pending=10000",3,claim_p50,8.650,ms
+b11,"workers=8 batch=10 terminal_rows=1000000 pending=10000",3,claim_p95,11.298,ms
+b11,"workers=8 batch=10 terminal_rows=1000000 pending=10000",3,claim_p99,14.425,ms
+b11,"workers=8 batch=10 terminal_rows=1000000 pending=10000",3,claims,1000.000,claims
+b11,"workers=8 batch=10 terminal_rows=1000000 pending=10000",3,claims_per_second,623.721,claims/s
+b12,"terminal_rows=1000000 chunk=1000 sleep_ms=0",1,exit_code,0.000,code
+b12,"terminal_rows=1000000 chunk=1000 sleep_ms=0",1,messages_deleted,1000000.000,messages
+b12,"terminal_rows=1000000 chunk=1000 sleep_ms=0",1,messages_per_second,27962.409,msg/s
+b6,"workers=1 batch=50 deliveries=200000",1,delivered,178958.000,deliveries
+b6,"workers=1 batch=50 deliveries=200000",1,rss_at_10_percent,74980.000,KiB
+b6,"workers=1 batch=50 deliveries=200000",1,rss_at_end,74980.000,KiB
+b6,"workers=1 batch=50 deliveries=200000",1,rss_growth,0.000,%
+b6,"workers=1 batch=50 deliveries=200000",1,deliveries_between_the_samples,158233.000,deliveries

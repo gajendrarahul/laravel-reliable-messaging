@@ -1,0 +1,429 @@
+# EXPLAIN plans with 1000000 terminal rows and 10000 pending rows on mysql84
+
+## claim
+SELECT id FROM outbox_deliveries WHERE status = 'pending' AND available_at <= UTC_TIMESTAMP(6) ORDER BY available_at LIMIT ? FOR UPDATE SKIP LOCKED
+{
+  "query_block": {
+    "select_id": 1,
+    "cost_info": {
+      "query_cost": "4726.16"
+    },
+    "ordering_operation": {
+      "using_filesort": false,
+      "table": {
+        "table_name": "outbox_deliveries",
+        "access_type": "range",
+        "possible_keys": [
+          "ix_deliveries_claim",
+          "ix_deliveries_lease"
+        ],
+        "key": "ix_deliveries_claim",
+        "used_key_parts": [
+          "status",
+          "available_at"
+        ],
+        "key_length": "30",
+        "rows_examined_per_scan": 22724,
+        "rows_produced_per_join": 22724,
+        "filtered": "100.00",
+        "using_index": true,
+        "cost_info": {
+          "read_cost": "2453.76",
+          "eval_cost": "2272.40",
+          "prefix_cost": "4726.16",
+          "data_read_per_join": "26M"
+        },
+        "used_columns": [
+          "id",
+          "status",
+          "available_at"
+        ],
+        "attached_condition": "((`lrm_test`.`outbox_deliveries`.`status` = 'pending') and (`lrm_test`.`outbox_deliveries`.`available_at` <= <cache>(utc_timestamp(6))))"
+      }
+    }
+  }
+}
+
+## claim
+UPDATE outbox_deliveries SET status = 'in_flight', lease_token = ?, leased_by = ?, lease_expires_at = UTC_TIMESTAMP(6) + INTERVAL ? SECOND, claimed_at = UTC_TIMESTAMP(6), attempt_started_at = NULL, updated_at = UTC_TIMESTAMP(6) WHERE id IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AND status = 'pending'
+{
+  "query_block": {
+    "select_id": 1,
+    "table": {
+      "update": true,
+      "table_name": "outbox_deliveries",
+      "access_type": "range",
+      "possible_keys": [
+        "PRIMARY",
+        "ix_deliveries_claim",
+        "ix_deliveries_lease"
+      ],
+      "key": "PRIMARY",
+      "used_key_parts": [
+        "id"
+      ],
+      "key_length": "36",
+      "ref": [
+        "const"
+      ],
+      "rows_examined_per_scan": 10,
+      "filtered": "100.00",
+      "attached_condition": "((`lrm_test`.`outbox_deliveries`.`status` = 'pending') and (`lrm_test`.`outbox_deliveries`.`id` in ('0000fc23-b7df-0399-807c-7f0f04010694','000b72fc-d0ac-6ee3-a49a-da73eb0fc5e0','0012035d-092b-de8d-0fc6-a4af93b7449d','0012c083-17d2-9520-70d0-50303c58c318','001c32fa-08e7-42db-5080-937f8e683b14','002b0511-8180-e321-91ff-366754bb18a1','002befa2-6e7f-e852-4953-75c831a6ba3b','002c6ef2-9f7c-f52b-4a8d-dfbfd574ad9d','0035225f-dfdb-c8ec-fdca-74ca73907ca1','003be673-23b7-80f2-0316-f7abc096385c')))"
+    }
+  }
+}
+
+## claim
+SELECT * FROM outbox_deliveries WHERE id IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AND lease_token = ? ORDER BY available_at
+{
+  "query_block": {
+    "select_id": 1,
+    "cost_info": {
+      "query_cost": "12.95"
+    },
+    "ordering_operation": {
+      "using_filesort": true,
+      "cost_info": {
+        "sort_cost": "1.00"
+      },
+      "table": {
+        "table_name": "outbox_deliveries",
+        "access_type": "range",
+        "possible_keys": [
+          "PRIMARY"
+        ],
+        "key": "PRIMARY",
+        "used_key_parts": [
+          "id"
+        ],
+        "key_length": "36",
+        "rows_examined_per_scan": 10,
+        "rows_produced_per_join": 1,
+        "filtered": "10.00",
+        "cost_info": {
+          "read_cost": "11.85",
+          "eval_cost": "0.10",
+          "prefix_cost": "11.95",
+          "data_read_per_join": "1K"
+        },
+        "used_columns": [
+          "id",
+          "tenant_id",
+          "message_id",
+          "endpoint_id",
+          "status",
+          "attempt_count",
+          "max_attempts",
+          "deferral_count",
+          "replay_count",
+          "available_at",
+          "lease_token",
+          "lease_expires_at",
+          "leased_by",
+          "claimed_at",
+          "attempt_started_at",
+          "last_attempt_at",
+          "last_failure_class",
+          "last_failure_code",
+          "last_http_status",
+          "endpoint_config_version",
+          "delivered_at",
+          "dead_lettered_at",
+          "cancelled_at",
+          "created_at",
+          "updated_at"
+        ],
+        "attached_condition": "((`lrm_test`.`outbox_deliveries`.`lease_token` = '8ee57f0d-0928-4d34-a4d2-0e506a685190') and (`lrm_test`.`outbox_deliveries`.`id` in ('0000fc23-b7df-0399-807c-7f0f04010694','000b72fc-d0ac-6ee3-a49a-da73eb0fc5e0','0012035d-092b-de8d-0fc6-a4af93b7449d','0012c083-17d2-9520-70d0-50303c58c318','001c32fa-08e7-42db-5080-937f8e683b14','002b0511-8180-e321-91ff-366754bb18a1','002befa2-6e7f-e852-4953-75c831a6ba3b','002c6ef2-9f7c-f52b-4a8d-dfbfd574ad9d','0035225f-dfdb-c8ec-fdca-74ca73907ca1','003be673-23b7-80f2-0316-f7abc096385c')))"
+      }
+    }
+  }
+}
+
+## recovery
+SELECT * FROM outbox_deliveries WHERE status = 'in_flight' AND lease_expires_at < UTC_TIMESTAMP(6) ORDER BY lease_expires_at LIMIT ? FOR UPDATE SKIP LOCKED
+{
+  "query_block": {
+    "select_id": 1,
+    "cost_info": {
+      "query_cost": "1.08"
+    },
+    "ordering_operation": {
+      "using_filesort": false,
+      "table": {
+        "table_name": "outbox_deliveries",
+        "access_type": "range",
+        "possible_keys": [
+          "ix_deliveries_claim",
+          "ix_deliveries_lease"
+        ],
+        "key": "ix_deliveries_lease",
+        "used_key_parts": [
+          "status",
+          "lease_expires_at"
+        ],
+        "key_length": "31",
+        "rows_examined_per_scan": 1,
+        "rows_produced_per_join": 0,
+        "filtered": "100.00",
+        "index_condition": "((`lrm_test`.`outbox_deliveries`.`status` = 'in_flight') and (`lrm_test`.`outbox_deliveries`.`lease_expires_at` < <cache>(utc_timestamp(6))))",
+        "cost_info": {
+          "read_cost": "0.98",
+          "eval_cost": "0.03",
+          "prefix_cost": "1.08",
+          "data_read_per_join": "405"
+        },
+        "used_columns": [
+          "id",
+          "tenant_id",
+          "message_id",
+          "endpoint_id",
+          "status",
+          "attempt_count",
+          "max_attempts",
+          "deferral_count",
+          "replay_count",
+          "available_at",
+          "lease_token",
+          "lease_expires_at",
+          "leased_by",
+          "claimed_at",
+          "attempt_started_at",
+          "last_attempt_at",
+          "last_failure_class",
+          "last_failure_code",
+          "last_http_status",
+          "endpoint_config_version",
+          "delivered_at",
+          "dead_lettered_at",
+          "cancelled_at",
+          "created_at",
+          "updated_at"
+        ]
+      }
+    }
+  }
+}
+
+## recovery
+UPDATE outbox_deliveries SET status = 'pending', lease_token = NULL, lease_expires_at = NULL, leased_by = NULL, claimed_at = NULL, updated_at = UTC_TIMESTAMP(6) WHERE id = ? AND tenant_id = ? AND lease_token = ? AND status = 'in_flight' AND attempt_started_at IS NULL
+{
+  "query_block": {
+    "select_id": 1,
+    "table": {
+      "update": true,
+      "table_name": "outbox_deliveries",
+      "access_type": "range",
+      "possible_keys": [
+        "PRIMARY",
+        "ix_deliveries_claim",
+        "ix_deliveries_lease",
+        "ix_deliveries_dlq"
+      ],
+      "key": "PRIMARY",
+      "used_key_parts": [
+        "id"
+      ],
+      "key_length": "36",
+      "ref": [
+        "const"
+      ],
+      "rows_examined_per_scan": 1,
+      "filtered": "100.00",
+      "attached_condition": "((`lrm_test`.`outbox_deliveries`.`status` = 'in_flight') and (`lrm_test`.`outbox_deliveries`.`lease_token` = '8ee57f0d-0928-4d34-a4d2-0e506a685190') and (`lrm_test`.`outbox_deliveries`.`tenant_id` = 'default') and (`lrm_test`.`outbox_deliveries`.`id` = '0000fc23-b7df-0399-807c-7f0f04010694') and (`lrm_test`.`outbox_deliveries`.`attempt_started_at` is null))"
+    }
+  }
+}
+
+## recovery
+select status, COUNT(*) AS total from `outbox_deliveries` where `message_id` = ? group by `status`
+{
+  "query_block": {
+    "select_id": 1,
+    "cost_info": {
+      "query_cost": "1.08"
+    },
+    "grouping_operation": {
+      "using_temporary_table": true,
+      "using_filesort": false,
+      "table": {
+        "table_name": "outbox_deliveries",
+        "access_type": "ref",
+        "possible_keys": [
+          "uq_outbox_deliveries_message_endpoint",
+          "ix_deliveries_claim",
+          "ix_deliveries_lease",
+          "ix_deliveries_dlq",
+          "ix_deliveries_endpoint"
+        ],
+        "key": "uq_outbox_deliveries_message_endpoint",
+        "used_key_parts": [
+          "message_id"
+        ],
+        "key_length": "36",
+        "ref": [
+          "const"
+        ],
+        "rows_examined_per_scan": 1,
+        "rows_produced_per_join": 1,
+        "filtered": "100.00",
+        "cost_info": {
+          "read_cost": "0.98",
+          "eval_cost": "0.10",
+          "prefix_cost": "1.08",
+          "data_read_per_join": "1K"
+        },
+        "used_columns": [
+          "id",
+          "message_id",
+          "status"
+        ]
+      }
+    }
+  }
+}
+
+## recovery
+select `id`, `tenant_id` from `outbox_messages` where `status` = ? and recorded_at < (UTC_TIMESTAMP(6) + INTERVAL ? SECOND) and not exists (select * from `outbox_deliveries` where `outbox_deliveries`.`message_id` = `outbox_messages`.`id` and `outbox_deliveries`.`status` in (?, ?)) limit 100 for update skip locked
+{
+  "query_block": {
+    "select_id": 1,
+    "cost_info": {
+      "query_cost": "29594.84"
+    },
+    "nested_loop": [
+      {
+        "table": {
+          "table_name": "outbox_messages",
+          "access_type": "ref",
+          "possible_keys": [
+            "ix_outbox_messages_prune"
+          ],
+          "key": "ix_outbox_messages_prune",
+          "used_key_parts": [
+            "status"
+          ],
+          "key_length": "22",
+          "ref": [
+            "const"
+          ],
+          "rows_examined_per_scan": 22392,
+          "rows_produced_per_join": 7463,
+          "filtered": "33.33",
+          "cost_info": {
+            "read_cost": "19259.27",
+            "eval_cost": "746.33",
+            "prefix_cost": "21498.47",
+            "data_read_per_join": "29M"
+          },
+          "used_columns": [
+            "id",
+            "tenant_id",
+            "status",
+            "recorded_at"
+          ],
+          "attached_condition": "(`lrm_test`.`outbox_messages`.`recorded_at` < <cache>((utc_timestamp(6) + interval -300 second)))"
+        }
+      },
+      {
+        "table": {
+          "table_name": "outbox_deliveries",
+          "access_type": "ref",
+          "possible_keys": [
+            "uq_outbox_deliveries_message_endpoint",
+            "ix_deliveries_claim",
+            "ix_deliveries_lease"
+          ],
+          "key": "uq_outbox_deliveries_message_endpoint",
+          "used_key_parts": [
+            "message_id"
+          ],
+          "key_length": "36",
+          "ref": [
+            "lrm_test.outbox_messages.id"
+          ],
+          "rows_examined_per_scan": 1,
+          "rows_produced_per_join": 7463,
+          "filtered": "100.00",
+          "not_exists": true,
+          "cost_info": {
+            "read_cost": "7350.05",
+            "eval_cost": "746.33",
+            "prefix_cost": "29594.84",
+            "data_read_per_join": "8M"
+          },
+          "used_columns": [
+            "message_id",
+            "status"
+          ],
+          "attached_condition": "(<if>(is_not_null_compl(outbox_deliveries), (`lrm_test`.`outbox_deliveries`.`status` in ('pending','in_flight')), true) and <if>(is_not_null_compl(outbox_deliveries), <if>(found_match(outbox_deliveries), false, true), true))"
+        }
+      }
+    ]
+  }
+}
+
+## dead_letter_listing
+select * from `outbox_deliveries` where `status` = ? order by `dead_lettered_at` asc limit 50
+{
+  "query_block": {
+    "select_id": 1,
+    "cost_info": {
+      "query_cost": "1.08"
+    },
+    "ordering_operation": {
+      "using_filesort": true,
+      "table": {
+        "table_name": "outbox_deliveries",
+        "access_type": "ref",
+        "possible_keys": [
+          "ix_deliveries_claim",
+          "ix_deliveries_lease"
+        ],
+        "key": "ix_deliveries_claim",
+        "used_key_parts": [
+          "status"
+        ],
+        "key_length": "22",
+        "ref": [
+          "const"
+        ],
+        "rows_examined_per_scan": 1,
+        "rows_produced_per_join": 1,
+        "filtered": "100.00",
+        "cost_info": {
+          "read_cost": "0.98",
+          "eval_cost": "0.10",
+          "prefix_cost": "1.08",
+          "data_read_per_join": "1K"
+        },
+        "used_columns": [
+          "id",
+          "tenant_id",
+          "message_id",
+          "endpoint_id",
+          "status",
+          "attempt_count",
+          "max_attempts",
+          "deferral_count",
+          "replay_count",
+          "available_at",
+          "lease_token",
+          "lease_expires_at",
+          "leased_by",
+          "claimed_at",
+          "attempt_started_at",
+          "last_attempt_at",
+          "last_failure_class",
+          "last_failure_code",
+          "last_http_status",
+          "endpoint_config_version",
+          "delivered_at",
+          "dead_lettered_at",
+          "cancelled_at",
+          "created_at",
+          "updated_at"
+        ]
+      }
+    }
+  }
+}

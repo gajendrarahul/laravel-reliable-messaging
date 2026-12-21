@@ -1,0 +1,346 @@
+# EXPLAIN plans with 1000000 terminal rows and 10000 pending rows on pgsql18
+
+## claim
+WITH candidate AS (
+    SELECT id
+    FROM outbox_deliveries
+    WHERE status = 'pending'
+      AND available_at <= now()
+    ORDER BY available_at
+    LIMIT ?
+    FOR UPDATE SKIP LOCKED
+)
+UPDATE outbox_deliveries d
+SET status = 'in_flight',
+    lease_token = ?,
+    lease_expires_at = now() + make_interval(secs => ?),
+    leased_by = ?,
+    claimed_at = now(),
+    attempt_started_at = NULL,
+    updated_at = now()
+FROM candidate
+WHERE d.id = candidate.id
+RETURNING d.*
+[
+  {
+    "Plan": {
+      "Node Type": "ModifyTable",
+      "Operation": "Update",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Relation Name": "outbox_deliveries",
+      "Alias": "d",
+      "Startup Cost": 1.25,
+      "Total Cost": 85.55,
+      "Plan Rows": 10,
+      "Plan Width": 470,
+      "Disabled": false,
+      "Plans": [
+        {
+          "Node Type": "Limit",
+          "Parent Relationship": "InitPlan",
+          "Subplan Name": "CTE candidate",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 0.29,
+          "Total Cost": 0.82,
+          "Plan Rows": 10,
+          "Plan Width": 30,
+          "Disabled": false,
+          "Plans": [
+            {
+              "Node Type": "LockRows",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Startup Cost": 0.29,
+              "Total Cost": 557.40,
+              "Plan Rows": 10437,
+              "Plan Width": 30,
+              "Disabled": false,
+              "Plans": [
+                {
+                  "Node Type": "Index Scan",
+                  "Parent Relationship": "Outer",
+                  "Parallel Aware": false,
+                  "Async Capable": false,
+                  "Scan Direction": "Forward",
+                  "Index Name": "ix_deliveries_claim",
+                  "Relation Name": "outbox_deliveries",
+                  "Alias": "outbox_deliveries",
+                  "Startup Cost": 0.29,
+                  "Total Cost": 453.03,
+                  "Plan Rows": 10437,
+                  "Plan Width": 30,
+                  "Disabled": false,
+                  "Index Cond": "(available_at <= now())",
+                  "Filter": "((status)::text = 'pending'::text)"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Node Type": "Nested Loop",
+          "Parent Relationship": "Outer",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Join Type": "Inner",
+          "Startup Cost": 0.42,
+          "Total Cost": 84.73,
+          "Plan Rows": 10,
+          "Plan Width": 470,
+          "Disabled": false,
+          "Inner Unique": true,
+          "Plans": [
+            {
+              "Node Type": "CTE Scan",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "CTE Name": "candidate",
+              "Alias": "candidate",
+              "Startup Cost": 0.00,
+              "Total Cost": 0.20,
+              "Plan Rows": 10,
+              "Plan Width": 56,
+              "Disabled": false
+            },
+            {
+              "Node Type": "Index Scan",
+              "Parent Relationship": "Inner",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Scan Direction": "Forward",
+              "Index Name": "pk_outbox_deliveries",
+              "Relation Name": "outbox_deliveries",
+              "Alias": "d",
+              "Startup Cost": 0.42,
+              "Total Cost": 8.44,
+              "Plan Rows": 1,
+              "Plan Width": 22,
+              "Disabled": false,
+              "Index Cond": "(id = candidate.id)"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]
+
+## recovery
+SELECT * FROM outbox_deliveries WHERE status = 'in_flight' AND lease_expires_at < now() ORDER BY lease_expires_at LIMIT ? FOR UPDATE SKIP LOCKED
+[
+  {
+    "Plan": {
+      "Node Type": "Limit",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Startup Cost": 0.15,
+      "Total Cost": 8.18,
+      "Plan Rows": 1,
+      "Plan Width": 705,
+      "Disabled": false,
+      "Plans": [
+        {
+          "Node Type": "LockRows",
+          "Parent Relationship": "Outer",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 0.15,
+          "Total Cost": 8.18,
+          "Plan Rows": 1,
+          "Plan Width": 705,
+          "Disabled": false,
+          "Plans": [
+            {
+              "Node Type": "Index Scan",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Scan Direction": "Forward",
+              "Index Name": "ix_deliveries_lease",
+              "Relation Name": "outbox_deliveries",
+              "Alias": "outbox_deliveries",
+              "Startup Cost": 0.15,
+              "Total Cost": 8.17,
+              "Plan Rows": 1,
+              "Plan Width": 705,
+              "Disabled": false,
+              "Index Cond": "(lease_expires_at < now())",
+              "Filter": "((status)::text = 'in_flight'::text)"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]
+
+## recovery
+UPDATE outbox_deliveries SET status = 'pending', lease_token = NULL, lease_expires_at = NULL, leased_by = NULL, claimed_at = NULL, updated_at = now() WHERE id = ? AND tenant_id = ? AND lease_token = ? AND status = 'in_flight' AND attempt_started_at IS NULL
+[
+  {
+    "Plan": {
+      "Node Type": "ModifyTable",
+      "Operation": "Update",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Relation Name": "outbox_deliveries",
+      "Alias": "outbox_deliveries",
+      "Startup Cost": 0.14,
+      "Total Cost": 8.17,
+      "Plan Rows": 0,
+      "Plan Width": 0,
+      "Disabled": false,
+      "Plans": [
+        {
+          "Node Type": "Index Scan",
+          "Parent Relationship": "Outer",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Scan Direction": "Forward",
+          "Index Name": "ix_deliveries_lease",
+          "Relation Name": "outbox_deliveries",
+          "Alias": "outbox_deliveries",
+          "Startup Cost": 0.14,
+          "Total Cost": 8.17,
+          "Plan Rows": 1,
+          "Plan Width": 422,
+          "Disabled": false,
+          "Filter": "((attempt_started_at IS NULL) AND (id = '7f04c839-24b3-aebd-aaa0-9793bbad0814'::uuid) AND ((tenant_id)::text = 'default'::text) AND (lease_token = 'e0938432-ff73-47e0-a59f-3276b3a1bac5'::uuid) AND ((status)::text = 'in_flight'::text))"
+        }
+      ]
+    }
+  }
+]
+
+## recovery
+select "id", "tenant_id" from "outbox_messages" where "status" = ? and recorded_at < (now() + make_interval(secs => ?)) and not exists (select * from "outbox_deliveries" where "outbox_deliveries"."message_id" = "outbox_messages"."id" and "outbox_deliveries"."status" in (?, ?)) limit 100 for update skip locked
+[
+  {
+    "Plan": {
+      "Node Type": "Limit",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Startup Cost": 0.85,
+      "Total Cost": 53.70,
+      "Plan Rows": 1,
+      "Plan Width": 36,
+      "Disabled": false,
+      "Plans": [
+        {
+          "Node Type": "LockRows",
+          "Parent Relationship": "Outer",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 0.85,
+          "Total Cost": 53.70,
+          "Plan Rows": 1,
+          "Plan Width": 36,
+          "Disabled": false,
+          "Plans": [
+            {
+              "Node Type": "Nested Loop",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Join Type": "Anti",
+              "Startup Cost": 0.85,
+              "Total Cost": 53.69,
+              "Plan Rows": 1,
+              "Plan Width": 36,
+              "Disabled": false,
+              "Inner Unique": false,
+              "Plans": [
+                {
+                  "Node Type": "Index Scan",
+                  "Parent Relationship": "Outer",
+                  "Parallel Aware": false,
+                  "Async Capable": false,
+                  "Scan Direction": "Forward",
+                  "Index Name": "ix_outbox_messages_aggregate",
+                  "Relation Name": "outbox_messages",
+                  "Alias": "outbox_messages",
+                  "Startup Cost": 0.43,
+                  "Total Cost": 37.23,
+                  "Plan Rows": 1,
+                  "Plan Width": 30,
+                  "Disabled": false,
+                  "Index Cond": "(recorded_at < (now() + '-00:05:00'::interval))",
+                  "Filter": "((status)::text = 'pending'::text)"
+                },
+                {
+                  "Node Type": "Index Scan",
+                  "Parent Relationship": "Inner",
+                  "Parallel Aware": false,
+                  "Async Capable": false,
+                  "Scan Direction": "Forward",
+                  "Index Name": "uq_outbox_deliveries_message_endpoint",
+                  "Relation Name": "outbox_deliveries",
+                  "Alias": "outbox_deliveries",
+                  "Startup Cost": 0.42,
+                  "Total Cost": 8.45,
+                  "Plan Rows": 1,
+                  "Plan Width": 22,
+                  "Disabled": false,
+                  "Index Cond": "(message_id = outbox_messages.id)",
+                  "Filter": "((status)::text = ANY ('{pending,in_flight}'::text[]))"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+]
+
+## dead_letter_listing
+select * from "outbox_deliveries" where "status" = ? order by "dead_lettered_at" asc limit 50
+[
+  {
+    "Plan": {
+      "Node Type": "Limit",
+      "Parallel Aware": false,
+      "Async Capable": false,
+      "Startup Cost": 8.15,
+      "Total Cost": 8.15,
+      "Plan Rows": 1,
+      "Plan Width": 699,
+      "Disabled": false,
+      "Plans": [
+        {
+          "Node Type": "Sort",
+          "Parent Relationship": "Outer",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 8.15,
+          "Total Cost": 8.15,
+          "Plan Rows": 1,
+          "Plan Width": 699,
+          "Disabled": false,
+          "Sort Key": ["dead_lettered_at"],
+          "Plans": [
+            {
+              "Node Type": "Index Scan",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Scan Direction": "Forward",
+              "Index Name": "ix_deliveries_dlq",
+              "Relation Name": "outbox_deliveries",
+              "Alias": "outbox_deliveries",
+              "Startup Cost": 0.12,
+              "Total Cost": 8.14,
+              "Plan Rows": 1,
+              "Plan Width": 699,
+              "Disabled": false
+            }
+          ]
+        }
+      ]
+    }
+  }
+]
