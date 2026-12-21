@@ -1,6 +1,6 @@
 # Where the work stands
 
-Last updated: 2026-12-21 (Phase 10 pushed; **Phase 11 is committed locally in seven commits (`a76ff89` to `acf98dd`) plus a docs commit, not pushed, waiting for review**; `3e5f7dd` (docs only) is local too and was deliberately not pushed).
+Last updated: 2026-12-21 (Phase 10 pushed; **Phase 11 is pushed (`c359d6b..bb14ad0`: `3e5f7dd`, seven commits `a76ff89` to `acf98dd`, and a docs commit), waiting for review**; the maintainer approved the push on 2026-12-21).
 
 ## Done
 
@@ -18,9 +18,9 @@ Last updated: 2026-12-21 (Phase 10 pushed; **Phase 11 is committed locally in se
 | 9: Circuit breaker and `outbox:status` | pushed (`15cc07e..0a8219c`, five commits, each passed `composer ci`) | [phase-09](reports/phase-09-report.md) |
 | 10: Observability and developer experience | pushed (`0a8219c..c359d6b`, nine commits, each passed `composer ci`), **waiting for review** | [phase-10](reports/phase-10-report.md) |
 
-## Phase 11 (committed locally, not approved, **nothing pushed**)
+## Phase 11 (pushed, waiting for review)
 
-Report: [phase-11](reports/phase-11-report.md). Read it first. The maintainer said not to push `3e5f7dd` (docs only). The Phase 11 commits sit on top of it, so ask before pushing anything. Each commit passed `composer ci` on its own (PHP 8.6, `pgsql18`, `mysql84`, Redis): the replay lock-order fix, the `UrlPolicy` intl fix, two test commits, the Infection removal, the PHP images and `scripts/matrix.sh`, the benchmarks, then the docs.
+Report: [phase-11](reports/phase-11-report.md). Read it first. `3e5f7dd` (docs only) went out with it. Each commit passed `composer ci` on its own (PHP 8.6, `pgsql18`, `mysql84`, Redis): the replay lock-order fix, the `UrlPolicy` intl fix, two test commits, the Infection removal, the PHP images and `scripts/matrix.sh`, the benchmarks, then the docs.
 
 Done: S1, S2, S3, C7 soaks, FI-9, FI-11, runbook rehearsal, EXPLAIN tests, mutation 87%, benchmarks B1 to B7, B11, B12 on both engines (`benchmarks/results/2026-12-15-wsl2-i7-1360p/`), PHPStan, Pint and deptrac clean. One product bug found and fixed: concurrent replays could deadlock on MySQL (`SqlDialect::lockInPrimaryKeyOrder`, `ReplayLockOrderTest`).
 
@@ -32,7 +32,7 @@ Done: S1, S2, S3, C7 soaks, FI-9, FI-11, runbook rehearsal, EXPLAIN tests, mutat
 1. OD-25 is fixed (option a in `UrlPolicy`, commit `d140494`; maintainer to confirm) and Laravel 12 lowest passes (2026-12-21, 2522 tests, 25 skipped, PHPStan clean). Laravel 13 on PHP 8.3, 8.4 and 8.5 was rerun on the fixed tree and passes (2522 tests, 25 skipped). Laravel 12.77 with stable dependencies passes on PHP 8.4 and 8.5 (2522 tests, 25 skipped, 17 of them IDN tests that skip without `intl`; with `intl`, Security and Unit pass with 0 skipped; `MATRIX_REQUIRE='orchestra/testbench:^10.0' scripts/matrix.sh ...`, `pgsql18` and `mysql84`; 2026-12-21). Not run at all: PostgreSQL 16 and 17, anything with `intl` installed.
 2. `docs/release/compatibility-matrix.md` lists the runs above; cells not run still say "planned".
 3. S16 was run to about 179k to 200k deliveries, not 1M.
-4. The work is committed locally, not pushed. Wait for the maintainer to review and to say when to push (this includes `3e5f7dd`).
+4. The work is pushed. Wait for the maintainer's review before Phase 12. CI on `main` has not been checked yet.
 
 Practical notes: the test containers (`lrm-test-*`) keep their data on tmpfs and stop when Docker or WSL restarts: `docker start lrm-test-pgsql18-1 lrm-test-mysql84-1 lrm-test-redis-1 lrm-test-toxiproxy-1`. Run phpunit with `</dev/null`. Do not run two database test runs at once.
 
