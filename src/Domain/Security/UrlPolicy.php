@@ -27,11 +27,13 @@ final class UrlPolicy
     private readonly bool $idn;
 
     /**
-     * @param  bool|null  $idnAvailable  whether international host names can be converted; null looks for the intl extension
+     * @param  bool|null  $idnAvailable  whether international host names can be converted; null looks for the intl extension.
+     *                                   It must be the extension itself: symfony/polyfill-intl-idn also defines idn_to_ascii(), and
+     *                                   old versions of it accept hosts that intl refuses (OD-25), so a polyfill is not enough.
      */
     public function __construct(?bool $idnAvailable = null)
     {
-        $this->idn = $idnAvailable ?? function_exists('idn_to_ascii');
+        $this->idn = $idnAvailable ?? extension_loaded('intl');
     }
 
     public function parse(string $url): ?ParsedUrl

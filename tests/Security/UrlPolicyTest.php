@@ -153,8 +153,8 @@ final class UrlPolicyTest extends TestCase
     #[DataProvider('internationalized')]
     public function test_a_non_ascii_host_becomes_its_ascii_form(string $url, string $host): void
     {
-        if (! function_exists('idn_to_ascii')) {
-            self::markTestSkipped('The intl extension is not installed.');
+        if (! extension_loaded('intl')) {
+            self::markTestSkipped('The intl extension is not installed (a polyfill is not enough).');
         }
 
         self::assertSame($host, (new UrlPolicy)->parse($url)?->host);
@@ -183,11 +183,24 @@ final class UrlPolicyTest extends TestCase
     #[DataProvider('badInternationalized')]
     public function test_a_confusing_non_ascii_host_is_rejected(string $url): void
     {
-        if (! function_exists('idn_to_ascii')) {
-            self::markTestSkipped('The intl extension is not installed.');
+        if (! extension_loaded('intl')) {
+            self::markTestSkipped('The intl extension is not installed (a polyfill is not enough).');
         }
 
         self::assertNull((new UrlPolicy)->parse($url));
+    }
+
+    public function test_the_default_follows_the_intl_extension_and_not_a_polyfill(): void
+    {
+        $policy = new UrlPolicy;
+
+        // With intl, a plain accented host converts. Without it (even when a polyfill defines idn_to_ascii) it is refused.
+        self::assertSame(
+            extension_loaded('intl') ? 'xn--bcher-kva.example' : null,
+            $policy->parse("https://b\u{fc}cher.example/")?->host,
+        );
+        // Never accepted unconverted, and never by the polyfill's rules.
+        self::assertNull((new UrlPolicy(idnAvailable: false))->parse("https://exa\u{200d}mple.com/"));
     }
 
     public function test_without_the_intl_extension_a_non_ascii_host_is_rejected(): void

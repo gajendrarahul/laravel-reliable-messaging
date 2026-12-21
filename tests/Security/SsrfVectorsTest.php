@@ -57,6 +57,10 @@ final class SsrfVectorsTest extends TestCase
 
     public function test_the_name_that_is_resolved_is_the_normalized_one(): void
     {
+        if (! extension_loaded('intl')) {
+            self::markTestSkipped('The intl extension is not installed (a polyfill is not enough).');
+        }
+
         $asked = [];
         $dns = new class($asked) implements DnsResolver
         {
@@ -78,6 +82,10 @@ final class SsrfVectorsTest extends TestCase
 
     public function test_an_international_name_is_requested_as_ascii(): void
     {
+        if (! extension_loaded('intl')) {
+            self::markTestSkipped('The intl extension is not installed (a polyfill is not enough).');
+        }
+
         $dns = (new StaticDnsResolver)->answer('xn--bcher-kva.example', '93.184.216.34');
         $checked = $this->guard($dns)->check("https://b\u{fc}cher.example/x", false);
 
