@@ -128,6 +128,9 @@ final class MetricLabelGuardTest extends TestCase
     {
         $logger = new class extends AbstractLogger
         {
+            /**
+             * @param  array<string, mixed>  $context
+             */
             public function log($level, string|\Stringable $message, array $context = []): void
             {
                 throw new \RuntimeException('log channel down');

@@ -128,7 +128,9 @@ final class CircuitOpensAfterThresholdTest extends CircuitTestCase
 
         $rows = $db->table('outbox_circuit_breakers')->get();
         self::assertCount(1, $rows, 'one row, made for the tenant of the endpoint');
-        self::assertSame(['acme', 'open'], [$rows[0]->tenant_id, $rows[0]->state]);
+        $row = $rows->first();
+        self::assertInstanceOf(\stdClass::class, $row);
+        self::assertSame(['acme', 'open'], [$row->tenant_id, $row->state]);
         self::assertSame('acme', $this->published(CircuitOpened::class)[0]->tenantId);
     }
 }
