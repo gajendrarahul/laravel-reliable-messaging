@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Infrastructure\Database\Dialect;
 
+use Illuminate\Database\Query\Builder;
+
 /**
  * Engine-specific SQL fragments. Table and column names passed in must come
  * from TableNames and from constants, never from input.
@@ -61,6 +63,15 @@ interface SqlDialect
 
     /** The clause that makes an insert return $column, or null when the engine has none. */
     public function returningClause(string $column): ?string;
+
+    /**
+     * Makes a locking read of rows picked by primary key take its locks in primary key order.
+     *
+     * ORDER BY alone does not: InnoDB locks rows in the order of the index it reads them through, and
+     * when the optimizer reads through a secondary index and sorts afterwards, two such reads of the
+     * same rows can lock them in opposite orders and deadlock. PostgreSQL locks after the sort.
+     */
+    public function lockInPrimaryKeyOrder(Builder $query): Builder;
 
     /** True when a plain SELECT may miss a row another transaction has already committed. */
     public function needsLockingReadForLatestRow(): bool;

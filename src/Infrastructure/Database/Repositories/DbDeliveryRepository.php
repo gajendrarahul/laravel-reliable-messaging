@@ -274,13 +274,15 @@ final class DbDeliveryRepository implements DeliveryRepository
 
     public function lockDeadLetters(TenantContext $tenant, array $ids): array
     {
-        $rows = $this->connection($tenant)->table($this->tables->deliveries())
-            ->useWritePdo()
-            ->whereIn('id', array_map(static fn (DeliveryId $id): string => $id->value, $ids))
-            ->where('tenant_id', $tenant->tenantId)
-            ->where('status', DeliveryStatus::DeadLettered->value)
-            ->orderBy('id')
-            ->lockForUpdate()
+        $connection = $this->connection($tenant);
+        $rows = $this->dialects->for($connection)->lockInPrimaryKeyOrder(
+            $connection->table($this->tables->deliveries())
+                ->useWritePdo()
+                ->whereIn('id', array_map(static fn (DeliveryId $id): string => $id->value, $ids))
+                ->where('tenant_id', $tenant->tenantId)
+                ->where('status', DeliveryStatus::DeadLettered->value)
+                ->orderBy('id'),
+        )->lockForUpdate()
             ->get(['id', 'message_id', 'endpoint_id', 'last_failure_code'])
             ->all();
 

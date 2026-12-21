@@ -321,13 +321,15 @@ final class DbInboxRepository implements InboxRepository
 
     public function lockDeadLetters(TenantContext $tenant, array $ids): array
     {
-        $found = $this->connection($tenant)->table($this->tables->inboxMessages())
-            ->useWritePdo()
-            ->whereIn('id', $ids)
-            ->where('tenant_id', $tenant->tenantId)
-            ->where('status', InboxStatus::DeadLettered->value)
-            ->orderBy('id')
-            ->lockForUpdate()
+        $connection = $this->connection($tenant);
+        $found = $this->dialects->for($connection)->lockInPrimaryKeyOrder(
+            $connection->table($this->tables->inboxMessages())
+                ->useWritePdo()
+                ->whereIn('id', $ids)
+                ->where('tenant_id', $tenant->tenantId)
+                ->where('status', InboxStatus::DeadLettered->value)
+                ->orderBy('id'),
+        )->lockForUpdate()
             ->pluck('id')
             ->all();
 

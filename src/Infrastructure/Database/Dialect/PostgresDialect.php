@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Infrastructure\Database\Dialect;
 
+use Illuminate\Database\Query\Builder;
+
 final class PostgresDialect implements SqlDialect
 {
     public function dbNow(): string
@@ -47,6 +49,11 @@ final class PostgresDialect implements SqlDialect
     {
         // The offset stops the session time zone from reinterpreting the value.
         return $time->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.uP');
+    }
+
+    public function lockInPrimaryKeyOrder(Builder $query): Builder
+    {
+        return $query;
     }
 
     public function returningClause(string $column): string

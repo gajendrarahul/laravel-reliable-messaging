@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Infrastructure\Database\Dialect;
 
+use Illuminate\Database\Query\Builder;
+
 final class MySqlDialect implements SqlDialect
 {
     public function dbNow(): string
@@ -44,6 +46,12 @@ final class MySqlDialect implements SqlDialect
     {
         // No offset: MySQL would convert the value into the session time zone.
         return $time->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
+    }
+
+    public function lockInPrimaryKeyOrder(Builder $query): Builder
+    {
+        // The name of the primary key index is always PRIMARY.
+        return $query->forceIndex('PRIMARY');
     }
 
     public function returningClause(string $column): ?string
