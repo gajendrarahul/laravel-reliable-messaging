@@ -23,7 +23,14 @@ use Gajendrarahul\ReliableMessaging\Tests\Support\SampleEvent;
 use Gajendrarahul\ReliableMessaging\Tests\Support\TestServers;
 use Illuminate\Config\Repository;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Support\Arr;
 use Orchestra\Testbench\Foundation\Application;
+
+// A deprecation raised inside vendor/ (the lowest dependency set on PHP 8.4 has old Symfony code with implicit nullable
+// parameters) would be printed before the JSON line this process answers with. PHPUnit ignores the same ones
+// (ignoreIndirectDeprecations in phpunit.xml.dist). The handler comes first because the notice is raised while autoloading.
+set_error_handler(static fn (int $level, string $message, string $file): bool => ($level & (E_DEPRECATED | E_USER_DEPRECATED)) !== 0
+    && str_contains(str_replace('\\', '/', $file), '/vendor/'));
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 
@@ -36,6 +43,21 @@ assert(is_array($arguments));
 
 try {
     $app = Application::create();
+    // Settings that differ from the defaults, given as {"config": {"delivery.lease_seconds": 6}}. They
+    // go in before the provider boots, because it validates the configuration then, and on top of the
+    // package's own file because the provider merges only the top-level keys.
+    $given = json_decode($subject, true);
+
+    if (is_array($given) && is_array($given['config'] ?? null)) {
+        $settings = require dirname(__DIR__, 2).'/config/reliable-messaging.php';
+
+        foreach ($given['config'] as $key => $value) {
+            Arr::set($settings, (string) $key, $value);
+        }
+
+        $app->make(Repository::class)->set('reliable-messaging', $settings);
+    }
+
     $app->register(ReliableMessagingServiceProvider::class);
     $app->make(Repository::class)->set('database.connections.lrm', TestServers::connection($server));
     $app->make(Repository::class)->set('database.default', 'lrm');
@@ -65,6 +87,11 @@ try {
         'claim-loop' => $dispatch->claimLoop(),
         'claim-once' => $dispatch->claimOnce(),
         'work' => $dispatch->work(),
+        'chaos' => $dispatch->chaos(),
+        'deadlock-partner' => $dispatch->deadlockPartner(),
+        'soak-record' => $dispatch->soakRecord(),
+        'soak-recover' => $dispatch->soakRecover(),
+        'soak-replay' => $dispatch->soakReplay(),
         'probe' => $dispatch->probe(),
         'command' => $dispatch->command(),
         'recover-loop' => $dispatch->recoverLoop(),

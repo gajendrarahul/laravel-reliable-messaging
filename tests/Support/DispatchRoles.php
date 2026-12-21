@@ -29,7 +29,9 @@ use Gajendrarahul\ReliableMessaging\Domain\Shared\EndpointId;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportResult;
+use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportResultKind;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Http\HttpTransportDriver;
+use Gajendrarahul\ReliableMessaging\Laravel\MessagingManager;
 use Gajendrarahul\ReliableMessaging\Testing\FakeTransport;
 use Gajendrarahul\ReliableMessaging\Testing\StaticDnsResolver;
 use Gajendrarahul\ReliableMessaging\Tests\Support\Receiver\LoopbackGuard;
@@ -38,6 +40,7 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\QueryException;
 
 /**
  * What a worker.php process does in the dispatch tests. Options:
@@ -155,6 +158,147 @@ final class DispatchRoles
             'results' => $summary->results,
             'sent' => array_map(static fn (TransportRequest $r): string => $r->headers['webhook-delivery-id'], $transport->requests()),
         ];
+    }
+
+    /**
+     * A worker for the chaos run: it serves until it is told to stop (SIGTERM) or killed, and the
+     * endpoint answers at random. Each send is written to "sent-<pid>" before the answer is given,
+     * so what the receiver saw is known even when this process is killed a moment later.
+     *
+     * @return array{processed: int, results: array<string, int>}
+     */
+    public function chaos(): array
+    {
+        mt_srand($this->integer('seed', 1) + (int) getmypid());
+        $log = $this->directory.'/sent-'.getmypid();
+        $transport = new FakeTransport;
+        $transport->using(function (TransportRequest $request) use ($log): TransportResult {
+            $this->pause(mt_rand(0, $this->integer('sendMs', 30)));
+            file_put_contents($log, ($request->headers['webhook-delivery-id'] ?? '')."\n", FILE_APPEND);
+            $roll = mt_rand(1, 100);
+
+            return match (true) {
+                $roll <= 70 => TransportResult::response(200),
+                $roll <= 80 => TransportResult::response(503),
+                $roll <= 85 => TransportResult::response(500),
+                $roll <= 90 => TransportResult::failed(TransportResultKind::Timeout, 50),
+                $roll <= 95 => TransportResult::response(429, 5, '1'),
+                default => TransportResult::response(400),
+            };
+        });
+        $this->app->instance(TransportDriver::class, $transport);
+        $this->app->instance(DnsResolver::class, new StaticDnsResolver);
+        $stop = new StopSignal;
+        $stop->listen();
+
+        $summary = $this->app->make(OutboxWorker::class)->run(
+            new WorkerOptions(batch: $this->integer('batch', 5), sleepMinMs: 20, sleepMaxMs: 200, memoryMb: 1024, recoveryIntervalSeconds: 2),
+            $stop,
+        );
+
+        return ['processed' => $summary->processed, 'results' => $summary->results];
+    }
+
+    /**
+     * Half of a deadlock: locks one endpoint row, says so, and when told to carries on asks for the
+     * row the test holds.
+     *
+     * @return array{result: string}
+     */
+    public function deadlockPartner(): array
+    {
+        $first = $this->options['first'] ?? '';
+        $second = $this->options['second'] ?? '';
+        $this->database->beginTransaction();
+        $this->database->table('webhook_endpoints')->where('id', $first)->lockForUpdate()->first();
+        touch($this->directory.'/locked');
+        $this->waitFor('go-on');
+
+        try {
+            $this->database->table('webhook_endpoints')->where('id', $second)->lockForUpdate()->first();
+            $result = 'locked';
+        } catch (QueryException) {
+            $result = 'deadlock';
+        }
+
+        $this->database->rollBack();
+
+        return ['result' => $result];
+    }
+
+    /**
+     * Records messages, each in its own transaction, until told to stop (SIGTERM).
+     *
+     * @return array{recorded: int}
+     */
+    public function soakRecord(): array
+    {
+        mt_srand($this->integer('seed', 1) + (int) getmypid());
+        $stop = new StopSignal;
+        $stop->listen();
+        $messaging = $this->app->make(MessagingManager::class);
+        $recorded = 0;
+
+        while (! $stop->requested()) {
+            $messaging->transaction(static function () use ($messaging, &$recorded): void {
+                $messaging->record(new SampleEvent(aggregateId: (string) mt_rand(), idempotencyKey: bin2hex(random_bytes(12))));
+                $recorded++;
+            });
+            // About what the workers can deliver, so the backlog stays small enough to drain.
+            $this->pause(mt_rand(40, 120));
+        }
+
+        return ['recorded' => $recorded];
+    }
+
+    /**
+     * Recovers leases over and over, and makes some of them expire early, as a scheduler that is
+     * too eager and workers that are too slow would.
+     *
+     * @return array{recovered: int}
+     */
+    public function soakRecover(): array
+    {
+        mt_srand($this->integer('seed', 1) + (int) getmypid());
+        $stop = new StopSignal;
+        $stop->listen();
+        $recovery = $this->app->make(LeaseRecovery::class);
+        $recovered = 0;
+
+        while (! $stop->requested()) {
+            $some = $this->database->table('outbox_deliveries')->where('status', 'in_flight')->limit(3)->pluck('id')->all();
+
+            if ($some !== [] && mt_rand(1, 3) === 1) {
+                $this->database->table('outbox_deliveries')->whereIn('id', $some)->where('status', 'in_flight')->update(['lease_expires_at' => '2000-01-01 00:00:00']);
+            }
+
+            $counts = $recovery->recover($this->tenant(), new RecoveryRequest(100));
+            $recovered += array_sum(array_map(array_sum(...), $counts->byTenant()));
+            $this->pause(mt_rand(20, 150));
+        }
+
+        return ['recovered' => $recovered];
+    }
+
+    /**
+     * Replays dead letters over and over.
+     *
+     * @return array{replayed: int}
+     */
+    public function soakReplay(): array
+    {
+        $stop = new StopSignal;
+        $stop->listen();
+        $manager = $this->app->make(DeadLetterManager::class);
+        $replayed = 0;
+
+        while (! $stop->requested()) {
+            $result = $manager->replayOutbound($this->tenant(), new DeadLetterFilter, 'process-'.getmypid(), 'soak', 3, 0, 50);
+            $replayed += count($result->replayed);
+            $this->pause(mt_rand(50, 300));
+        }
+
+        return ['replayed' => $replayed];
     }
 
     /** Sends for real, and dies with the answer in hand and nothing written. */
