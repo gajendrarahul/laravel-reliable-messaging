@@ -1,11 +1,13 @@
 {
     "$schema": "vendor/infection/infection/resources/schema.json",
+    // Infection is not installed at present (OD-24, docs/testing/mutation-baseline.md): this file is kept to restore it.
     // Mutation testing covers the Domain layer only (docs/testing/testing-strategy.md).
-    // It runs nightly, not on pull requests.
+    // It runs the suites that need no database: the rules of the Domain
+    // are specified by Unit and Security (the SSRF, URL, signing and redaction tests).
     "source": {
         "directories": ["src/Domain"]
     },
-    "testFrameworkOptions": "--testsuite=Unit",
+    "testFrameworkOptions": "--testsuite=Unit,Security",
     "logs": {
         "text": "build/infection.log",
         "summary": "build/infection-summary.log"

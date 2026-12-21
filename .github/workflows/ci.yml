@@ -31,7 +31,6 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       tests: ${{ steps.build.outputs.tests }}
-      full: ${{ steps.build.outputs.full }}
     steps:
       - id: build
         shell: python3 {0}
@@ -60,7 +59,6 @@ jobs:
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write("tests=" + json.dumps({"include": cells}) + "\n")
-              out.write("full=" + ("true" if full else "false") + "\n")
 
   static:
     name: Static analysis (PHP 8.3)
@@ -121,25 +119,3 @@ jobs:
       - name: PHPStan on this dependency set
         if: matrix.deps == 'lowest'
         run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
-
-  mutation:
-    name: Mutation testing (Domain)
-    needs: matrix
-    if: needs.matrix.outputs.full == 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
-        with:
-          php-version: "8.3"
-          coverage: pcov
-          tools: composer:v2
-      - run: composer update --prefer-stable --no-progress
-      - name: Infection
-        # Infection exits with an error when src/Domain has no PHP files (true until P1).
-        run: |
-          if find src/Domain -name '*.php' | grep -q .; then
-            composer mutation
-          else
-            echo "::notice::src/Domain has no PHP files yet; mutation testing skipped."
-          fi

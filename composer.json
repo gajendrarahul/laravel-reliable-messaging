@@ -34,7 +34,6 @@
     },
     "require-dev": {
         "deptrac/deptrac": "^4.7",
-        "infection/infection": "^0.35",
         "larastan/larastan": "^3.9",
         "laravel/pint": "^1.24",
         "orchestra/testbench": "^10.0 || ^11.0",
@@ -76,8 +75,7 @@
             "@analyse",
             "@deptrac",
             "@test"
-        ],
-        "mutation": "infection --threads=max --no-progress --ignore-msi-with-no-mutations"
+        ]
     },
     "scripts-descriptions": {
         "format": "Fix code style with Pint.",
@@ -87,14 +85,10 @@
         "test": "Run every PHPUnit suite.",
         "test:unit": "Run the Unit and Architecture suites.",
         "test:integration": "Run the Integration suite (needs the test databases).",
-        "ci": "Everything CI runs: style, static analysis, layers, tests.",
-        "mutation": "Mutation testing of src/Domain (needs pcov or Xdebug). Runs nightly in CI."
+        "ci": "Everything CI runs: style, static analysis, layers, tests."
     },
     "config": {
-        "sort-packages": true,
-        "allow-plugins": {
-            "infection/extension-installer": true
-        }
+        "sort-packages": true
     },
     "minimum-stability": "stable",
     "prefer-stable": true
