@@ -1,6 +1,6 @@
 # Phase 11 Report: Testing, Performance and Production Hardening
 
-Status: **pushed (`c359d6b..bb14ad0`), waiting for review**.
+Status: **accepted on 2026-12-22**; pushed (`c359d6b..bb14ad0`).
 
 The long soaks, the benchmarks and the mutation run are done, and `composer ci` passes on the final tree. The matrix found one problem (OD-25), now fixed. S16 was run to about 200k deliveries, not 1,000,000. See section 4 and "Not done".
 
