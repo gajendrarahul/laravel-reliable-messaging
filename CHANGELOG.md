@@ -41,6 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Test helpers: `Messaging::fake()` with `assertRecorded`, `assertNotRecorded`, `assertRecordedTimes` and `assertNothingRecorded`, `Testing\InboxRequestFactory`, `Testing\FrozenClock` and `Testing\FakeTransport`; see docs/testing/test-utilities.md.
 - `DeliveryDeadLettered::failureClass`, `InboxMessageDeadLettered::failureClass` and `InboxMessageProcessed::source` (nullable, last).
 - `observability.events.delivery_succeeded=false` stops `DeliverySucceeded` from being dispatched.
+- Guzzle 8 support, next to Guzzle 7. New Laravel 13 applications come with Guzzle 8.
 
 ### Removed
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Tests\Integration;
 
+use Gajendrarahul\ReliableMessaging\Domain\Transport\FailureCode;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportRequest;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Http\HttpTransportDriver;
 use Gajendrarahul\ReliableMessaging\Tests\Support\HttpDeliveryTestCase;
@@ -59,6 +60,23 @@ final class ResponseLimitTest extends HttpDeliveryTestCase
         self::assertSame([200, true, str_repeat('a', 10)], [$over->httpStatus, $over->responseTruncated, $over->responseExcerpt]);
         self::assertSame([200, false], [$exact->httpStatus, $exact->responseTruncated]);
         self::assertSame(Receiver::HOST.':'.$receiver->port, $receiver->requests()[0]->header('host'));
+    }
+
+    /** Guzzle 7 and 8 report a failure differently. Both must give curl's words, without the URL. */
+    public function test_the_error_detail_is_what_curl_said_and_never_the_url(): void
+    {
+        $free = stream_socket_server('tcp://127.0.0.1:0');
+        self::assertIsResource($free);
+        $port = (int) substr((string) strrchr((string) stream_socket_get_name($free, false), ':'), 1);
+        fclose($free);
+
+        $result = (new HttpTransportDriver)->send(new TransportRequest(
+            'https://127.0.0.1:'.$port.'/hook?token=do-not-store', ['127.0.0.1'], $port, [], '{}', 5, 5, maxResponseBytes: 1000, excerptBytes: 10,
+        ));
+
+        self::assertSame(FailureCode::ConnectionRefused, $result->failureCode);
+        self::assertStringContainsStringIgnoringCase('connect', (string) $result->errorDetail);
+        self::assertStringNotContainsString('do-not-store', (string) $result->errorDetail);
     }
 
     /** A receiver can put anything in a response, including what we sent it. */

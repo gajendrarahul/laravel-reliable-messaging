@@ -11,8 +11,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportResult;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\TransportResultKind as Kind;
 use GuzzleHttp\Client;
-use GuzzleHttp\Exception\ConnectException;
-use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\TransferException;
 use GuzzleHttp\Handler\CurlFactory;
 use GuzzleHttp\Handler\CurlHandler;
 use GuzzleHttp\HandlerStack;
@@ -24,6 +23,9 @@ use Psr\Http\Message\ResponseInterface;
  *
  * It connects only to the pinned addresses, never follows a redirect, always
  * verifies the certificate, and ignores proxy environment variables.
+ *
+ * It works on Guzzle 7 and 8. Their exceptions differ, so what curl says about a
+ * failure is read from the transfer statistics, which both provide.
  */
 final class HttpTransportDriver implements TransportDriver
 {
@@ -68,7 +70,10 @@ final class HttpTransportDriver implements TransportDriver
         $body = new ResponseBuffer($request->maxResponseBytes, $request->excerptBytes);
         $response = null;
         $connectedTo = null;
-        $failure = null;
+        $failed = false;
+        $detail = null;
+        $errno = null;
+        $pretransfer = 0;
         $started = hrtime(true);
 
         try {
@@ -92,13 +97,19 @@ final class HttpTransportDriver implements TransportDriver
                 'on_headers' => static function (ResponseInterface $received) use (&$response): void {
                     $response = $received;
                 },
-                'on_stats' => static function (TransferStats $stats) use (&$connectedTo): void {
+                'on_stats' => static function (TransferStats $stats) use (&$connectedTo, &$errno, &$pretransfer): void {
+                    // Guzzle 8 puts its own exception here when it cannot use the answer. That is a
+                    // broken answer, not a request that was never sent.
+                    $error = $stats->getHandlerErrorData();
+                    $errno = is_int($error) ? $error : CURLE_RECV_ERROR;
+                    $pretransfer = $stats->getHandlerStat('pretransfer_time');
                     $address = $stats->getHandlerStat('primary_ip');
                     $connectedTo = is_string($address) && $address !== '' ? $address : null;
                 },
             ]);
-        } catch (ConnectException|RequestException $e) {
-            $failure = $e->getHandlerContext();
+        } catch (TransferException $e) {
+            $failed = true;
+            $detail = self::curlError($e);
         }
 
         $durationMs = intdiv(hrtime(true) - $started, 1_000_000);
@@ -112,7 +123,7 @@ final class HttpTransportDriver implements TransportDriver
         // The status counts when the transfer finished, when an oversized body
         // made us end it, and when a 1xx was all the server had to say (curl
         // waits for a final answer, then reports an empty reply).
-        if ($response !== null && ($failure === null || $body->overflowed() || $response->getStatusCode() < 200)) {
+        if ($response !== null && (! $failed || $body->overflowed() || $response->getStatusCode() < 200)) {
             $retryAfter = $response->getHeaderLine('Retry-After');
             $excerpt = $body->excerpt();
 
@@ -125,7 +136,22 @@ final class HttpTransportDriver implements TransportDriver
             );
         }
 
-        return self::failed($failure ?? [], $durationMs);
+        // A request that succeeded left a response, so only a failure gets here.
+        return self::failed($errno, $pretransfer, $detail, $durationMs);
+    }
+
+    /** curl's own words about a failure, without the URL that Guzzle adds to its message. */
+    private static function curlError(TransferException $e): ?string
+    {
+        // Guzzle 7 hands them over as they are.
+        if (method_exists($e, 'getHandlerContext')) {
+            $context = $e->getHandlerContext();
+            $error = is_array($context) ? ($context['error'] ?? null) : null;
+
+            return is_string($error) && $error !== '' ? $error : null;
+        }
+
+        return preg_match('/\AcURL error \d+: (.+?) \(see https:[^)]*\)/s', $e->getMessage(), $match) === 1 ? $match[1] : null;
     }
 
     /**
@@ -159,20 +185,18 @@ final class HttpTransportDriver implements TransportDriver
     }
 
     /**
-     * @param  array<array-key, mixed>  $context  curl's account of what happened
+     * @param  int|null  $errno  curl's error number, or null when curl never ran
+     * @param  mixed  $pretransfer  curl's "pretransfer_time"
      */
-    private static function failed(array $context, int $durationMs): TransportResult
+    private static function failed(?int $errno, mixed $pretransfer, ?string $detail, int $durationMs): TransportResult
     {
-        $errno = $context['errno'] ?? null;
-        $detail = $context['error'] ?? null;
-
         // No curl error number: Guzzle refused the URL before connecting.
-        if (! is_int($errno)) {
+        if ($errno === null) {
             return TransportResult::failed(Kind::Blocked, $durationMs, FailureCode::InvalidUrl);
         }
 
         // False when the connection (TCP and TLS) never completed.
-        $connected = ($context['pretransfer_time'] ?? 0) > 0;
+        $connected = $pretransfer > 0;
 
         [$kind, $code] = match ($errno) {
             CURLE_OPERATION_TIMEDOUT => [
@@ -192,6 +216,6 @@ final class HttpTransportDriver implements TransportDriver
             default => [Kind::ProtocolError, FailureCode::ConnectionReset],
         };
 
-        return TransportResult::failed($kind, $durationMs, $code, is_string($detail) && $detail !== '' ? $detail : null);
+        return TransportResult::failed($kind, $durationMs, $code, $detail);
     }
 }

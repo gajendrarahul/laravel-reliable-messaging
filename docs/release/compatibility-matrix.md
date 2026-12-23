@@ -67,7 +67,7 @@ This is the `composer.json` in the repository. Every constraint was resolved wit
 "require": {
   "php": "^8.3",
   "ext-curl": "*", "ext-json": "*", "ext-mbstring": "*", "ext-openssl": "*",
-  "guzzlehttp/guzzle": "^7.8",
+  "guzzlehttp/guzzle": "^7.8 || ^8.0",
   "illuminate/console":   "^12.0 || ^13.0",
   "illuminate/contracts": "^12.0 || ^13.0",
   "illuminate/database":  "^12.0 || ^13.0",
