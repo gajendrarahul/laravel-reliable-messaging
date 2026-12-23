@@ -69,7 +69,7 @@ Known issue, not fixed: with a new libcurl (seen with 8.23, not with 8.5 or 8.18
 
 Before finishing a phase, run the whole suite on PHP 8.3 too; it failed there once after Phase 5.
 
-On this machine (WSL, Docker Desktop style networking) the Toxiproxy container is not reachable, so `NetworkFaultTest` errors when `LRM_TEST_TOXIPROXY_PORT` is set. Leave it unset to skip those tests. The `redis` PHP extension is not installed, so the Redis tests skip.
+On the WSL machine (Docker Desktop style networking) the Toxiproxy container is not reachable, so `NetworkFaultTest` errors when `LRM_TEST_TOXIPROXY_PORT` is set; leave it unset there to skip those tests. The `redis` PHP extension is not installed there either, so the Redis tests skip. On the native Linux machine both work: with `LRM_TEST_TOXIPROXY_PORT=8474`, all 8 `NetworkFaultTest` cases pass on `pgsql18` and `mysql84` (2026-12-23, PHP 8.4, Guzzle 8.8.1).
 
 ## Waiting on the maintainer
 
