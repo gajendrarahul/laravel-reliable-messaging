@@ -58,7 +58,11 @@ final class PinnedConnectionTest extends HttpDeliveryTestCase
         self::assertSame([null, null], [$attempt['http_status'], $attempt['response_excerpt']], 'The answer is thrown away.');
     }
 
-    /** A proxy in the environment would choose the address itself. */
+    /**
+     * A proxy in the environment would choose the address itself. Some application servers put a request's
+     * "Proxy" header into $_SERVER['HTTP_PROXY'], which Guzzle before 7.19.1 and 8.8.1 reads
+     * (GHSA-jxpx-53gf-mvvw).
+     */
     #[DataProvider('engines')]
     public function test_proxy_variables_in_the_environment_are_ignored(string $server): void
     {
@@ -66,6 +70,7 @@ final class PinnedConnectionTest extends HttpDeliveryTestCase
         $receiver = $this->receiver();
         $names = ['http_proxy', 'HTTP_PROXY', 'https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_PROXY'];
         $before = [];
+        $serverBefore = $_SERVER;
 
         foreach ($names as $name) {
             $before[$name] = getenv($name);
@@ -75,10 +80,13 @@ final class PinnedConnectionTest extends HttpDeliveryTestCase
             foreach ($names as $name) {
                 // Nothing listens there.
                 putenv("{$name}=http://127.0.0.1:1");
+                $_SERVER[$name] = 'http://127.0.0.1:1';
             }
 
             $id = $this->sendTo($db, $receiver->url());
         } finally {
+            $_SERVER = $serverBefore;
+
             foreach ($before as $name => $value) {
                 putenv($value === false ? $name : "{$name}={$value}");
             }

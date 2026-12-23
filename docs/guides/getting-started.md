@@ -303,6 +303,7 @@ Start with `php artisan outbox:status` (what is waiting or given up on) and `php
 | Delivery fails with `http_404` | The URL path is wrong, or the inbox source is not configured |
 | Delivery stays pending with `connection_refused` | The receiver is not running. It is retried automatically |
 | `composer require` cannot find the package | The `composer config repositories...` line in step 2 was skipped |
+| `composer require` names `guzzlehttp/guzzle` as the conflict | Your application is locked to a Guzzle older than 7.19.1 or 8.8.1. Add `-W` to the command so Composer may upgrade it |
 
 After fixing the cause of a failed (dead-lettered) delivery, send it again:
 
