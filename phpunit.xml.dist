@@ -32,6 +32,9 @@
         <testsuite name="Failure">
             <directory>tests/Failure</directory>
         </testsuite>
+        <testsuite name="Documentation">
+            <directory>tests/Documentation</directory>
+        </testsuite>
     </testsuites>
     <source ignoreIndirectDeprecations="true">
         <include>

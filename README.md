@@ -1,45 +1,61 @@
 # Laravel Reliable Messaging
 
-`gajendrarahul/laravel-reliable-messaging`: a transactional outbox and inbox for Laravel. It delivers webhooks over HTTP at least once, with leases, retries, dead letters, circuit breakers and multi-tenancy, on PostgreSQL and MySQL.
+A transactional outbox and inbox for Laravel. Record an event in the same database transaction as your business data, and workers deliver it as a signed webhook, with retries, dead letters and circuit breakers. On PostgreSQL and MySQL, with multi-tenancy.
 
-> **Status: Phase 6 (retries and dead letters).** `Messaging::record()` stores a message, and one delivery per subscribed endpoint, in the same transaction as your business data. Workers send those deliveries as signed webhooks over HTTPS, retry failures with backoff, and record every attempt. Deliveries that are given up on can be inspected, replayed or discarded.
->
-> **Do not use it in an application yet.** The protection against requests to internal addresses (SSRF) is an interim version, and the circuit breaker is still to come.
+> **Not released yet.** There is no tagged version and no license (see [License](#license)).
 
-## Requirements (targets for v1)
+## Guarantees
+
+- **Atomic recording.** A message exists if, and only if, your transaction commits.
+- **At-least-once delivery. You will get duplicates.** A receiver must deduplicate on the `webhook-id` header.
+- **No ordering.** A later event can arrive before an earlier one.
+- **Effective-once inbox processing** of database writes made on the same connection. External side effects are not covered.
+
+Exactly-once delivery over a network is not offered. See [delivery guarantees](docs/architecture/delivery-guarantees.md).
+
+## Example
+
+<!-- example: overview -->
+```php
+use Gajendrarahul\ReliableMessaging\Laravel\Facades\Messaging;
+use Illuminate\Support\Facades\DB;
+
+Messaging::transaction(function () {
+    DB::table('orders')->insert(['id' => 42]);
+
+    Messaging::record(new OrderPlaced(orderId: 42, totalCents: 1999));
+});
+```
+
+```bash
+php artisan outbox:work
+```
+
+`OrderPlaced` is a class of yours. [Getting started](docs/guides/getting-started.md) shows it.
+
+## Requirements
 
 | | Supported |
 |---|---|
 | PHP | 8.3, 8.4, 8.5 |
 | Laravel | 12, 13 |
-| PostgreSQL | 15–18 |
+| PostgreSQL | 15 or newer |
 | MySQL | 8.4 LTS, 9.x |
 
-See [`docs/release/compatibility-matrix.md`](docs/release/compatibility-matrix.md) for what has actually been verified.
+MariaDB, SQLite and SQL Server are not supported. The [compatibility matrix](docs/release/compatibility-matrix.md) says what has actually been tested.
 
 ## Documentation
 
-Start at [`docs/README.md`](docs/README.md). AI coding agents must read [`docs/implementation/agent-handoff.md`](docs/implementation/agent-handoff.md) before changing anything.
+- [Getting started](docs/guides/getting-started.md)
+- [Recording messages](docs/guides/recording.md)
+- [Endpoints and dead letters](docs/guides/endpoints.md)
+- [Receiving LRM webhooks](docs/guides/verifying-signatures.md), for the other side, in any language
+- [The inbox](docs/guides/receiving-webhooks.md)
+- [Multi-tenancy](docs/guides/tenancy.md)
+- [Operations](docs/guides/operations.md) and the [runbook](docs/release/operational-runbook.md)
+- [Upgrading](docs/guides/upgrading.md)
 
-## Development
-
-```bash
-composer install
-composer ci                 # Pint, PHPStan level 9, deptrac, PHPUnit
-
-# Integration tests against real databases
-docker compose -f docker-compose.test.yml up -d --wait
-LRM_TEST_DATABASES=pgsql15,pgsql18,mysql84,mysql9 LRM_TEST_REDIS_PORT=63790 LRM_TEST_TOXIPROXY_PORT=8474 composer test
-```
-
-| Script | Runs |
-|---|---|
-| `composer test` | every PHPUnit suite |
-| `composer test:unit` | Unit and Architecture suites |
-| `composer test:integration` | Integration suite |
-| `composer analyse` | PHPStan (level 9, Larastan, custom rules) |
-| `composer deptrac` | layer rules |
-| `composer format` | Pint (fix) |
+The design documents start at [docs/README.md](docs/README.md). To report a vulnerability, see [SECURITY.md](SECURITY.md). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

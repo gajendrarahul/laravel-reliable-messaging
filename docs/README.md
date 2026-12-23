@@ -4,6 +4,8 @@ These documents are the **single source of truth** for the design and implementa
 
 > Delivery guarantee: **at-least-once, unordered**. LRM never promises exactly-once network delivery. See [delivery-guarantees](architecture/delivery-guarantees.md).
 
+Using the package rather than building it? Start with [getting started](guides/getting-started.md): the [guides](guides/) are the user documentation.
+
 ## How to read this documentation
 
 | If you are… | Read in this order |
