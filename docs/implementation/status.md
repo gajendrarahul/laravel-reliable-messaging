@@ -16,7 +16,7 @@ Last updated: 2026-12-23 (**Phase 12 is in progress; the work so far is pushed**
 | 7: Security | approved, pushed, CI passed | [phase-07](reports/phase-07-report.md) |
 | 8: Inbox | approved, pushed, CI passed | [phase-08](reports/phase-08-report.md) |
 | 9: Circuit breaker and `outbox:status` | pushed (`15cc07e..0a8219c`, five commits, each passed `composer ci`) | [phase-09](reports/phase-09-report.md) |
-| 10: Observability and developer experience | pushed (`0a8219c..c359d6b`, nine commits, each passed `composer ci`), **waiting for review** | [phase-10](reports/phase-10-report.md) |
+| 10: Observability and developer experience | approved (2026-12-23), pushed (`0a8219c..c359d6b`, nine commits, each passed `composer ci`) | [phase-10](reports/phase-10-report.md) |
 
 ## Phase 12 (in progress, pushed `8203ff0..672f46d`)
 
@@ -50,7 +50,7 @@ Done: S1, S2, S3, C7 soaks, FI-9, FI-11, runbook rehearsal, EXPLAIN tests, mutat
 
 Practical notes: the test containers (`lrm-test-*`) keep their data on tmpfs and stop when Docker or WSL restarts: `docker start lrm-test-pgsql18-1 lrm-test-mysql84-1 lrm-test-redis-1 lrm-test-toxiproxy-1`. Run phpunit with `</dev/null`. Do not run two database test runs at once.
 
-## Phase 10 (pushed, waiting for review)
+## Phase 10 (approved, 2026-12-23)
 
 **Phase 10 is pushed to `main` in nine commits (`0b126f4` to `c359d6b`).** Each commit passed `composer ci` on its own (PHP 8.6, `pgsql18`, `mysql84`; the last has 2409 tests, 15 skipped). It has not been run on PHP 8.3, 8.4 or 8.5, or on `pgsql15` and `mysql9`. Commit as the repository owner, with no AI trailer. A review of the diff (`/code-review high`) found eight things, all fixed or documented (I-92 to I-97).
 
@@ -76,7 +76,7 @@ On the WSL machine (Docker Desktop style networking) the Toxiproxy container is 
 
 - OD-04: how long a delivery may keep being deferred (not built; `outbox.deferred_age` is INFO until it is decided).
 - I-48: whether to list `guzzlehttp/psr7` and `psr/http-message` in `composer.json` (needs an ADR).
-- Review of choices made during implementation: OD-23 (P10), OD-10, OD-12, OD-14, OD-15, OD-17, OD-18, OD-19 and OD-20 in [open-decisions](../architecture/open-decisions.md).
+- Review of choices made during implementation: OD-10, OD-12, OD-14, OD-15, OD-17, OD-18, OD-19 and OD-20 in [open-decisions](../architecture/open-decisions.md).
 
 ## Setting up another machine
 

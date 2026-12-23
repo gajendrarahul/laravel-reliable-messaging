@@ -1,6 +1,6 @@
 # Phase 10 Report: observability and developer experience
 
-Date: 2026-12-14. **Committed locally in nine commits, not pushed.** Phase 9 was pushed first (`0a8219c`). The commits are listed at the end.
+Date: 2026-12-14. **Approved by the maintainer on 2026-12-23**; pushed in nine commits (`0a8219c..c359d6b`). The commits are listed at the end.
 
 ## Completed functionality
 
@@ -79,7 +79,7 @@ New tests: unit `MetricLabelGuardTest` (also checks the docs against the catalog
 ## Deviations and decisions
 
 - I-78 to I-97 in [consistency-review](../../architecture/consistency-review.md): the `HealthCheck::run` signature takes a `HealthTarget` (I-78); `deferred_age` is INFO until OD-04 (I-79); how tenants are keyed in the health report (I-80); `--tenant-timeout` is enforced by the server and between checks (I-81); `--recovery-interval` (I-82); label values for the inbox metrics (I-83); new event fields (I-84); gauges and tenancy modes (I-85); where the guard lives (I-86); log catalog drift (I-87); log redaction (I-88); `FrozenDbClock` became a public `FrozenClock` (I-89); what `fake()` swaps (I-90); the singleton review (I-91).
-- OD-22 is resolved by building `--metrics`. **OD-23** (gauges in `separate` mode are set by `outbox:status --metrics`, not by workers) **is pending review.**
+- OD-22 is resolved by building `--metrics`. **OD-23** (gauges in `separate` mode are set by `outbox:status --metrics`, not by workers) was accepted by the maintainer on 2026-12-23.
 - `DbStatusReader::oldest()` now skips a null `MIN()`. A row with `dead_lettered_at` null (written by hand, or by a bulk seed) used to crash `outbox:status`. A hardening found by `BacklogGaugesTest`.
 - `HealthCostTest` defaults to 100,000 rows so that the suite stays quick. The 1,000,000-row run was made by hand and is the number above.
 
@@ -129,4 +129,4 @@ New tests: unit `MetricLabelGuardTest` (also checks the docs against the catalog
 
 Each was built on its own from the full work and passed `composer ci` (pint, PHPStan, deptrac, PHPUnit on `pgsql18` and `mysql84`) before it was committed, as the project rules say. The 1,000,000-row health run and the random-order runs were made on the whole tree.
 
-## Ready for review: yes
+## Ready for review: yes (approved 2026-12-23)
