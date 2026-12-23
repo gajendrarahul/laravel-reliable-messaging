@@ -4,7 +4,7 @@
 
 Please report vulnerabilities privately, not in a public issue.
 
-**Contact: not set yet.** The maintainer must name a private channel here before the first release.
+Use GitHub's private vulnerability reporting: **[Report a vulnerability](https://github.com/gajendrarahul/laravel-reliable-messaging/security/advisories/new)**, also found under the repository's Security tab. You need a GitHub account. Only you and the maintainers can see the report, and the discussion stays there until a fix is published.
 
 Include the affected version or commit, what an attacker can do, and the steps to reproduce it.
 

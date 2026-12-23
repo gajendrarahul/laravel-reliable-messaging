@@ -30,6 +30,7 @@ Running `composer ci` here needs free memory (7.6 GB in WSL, `/tmp` and the test
 2. Task 2 is done (2026-12-23): the specification describes the code (I-98). It found one bug, I-99, now fixed: a synchronous listener that left a transaction open made the outbox worker send webhooks it could not record.
 3. Before tagging: rerun the chaos, soak and failure suites, the security reviews of the release checklist, and the fresh install on the other PHP versions.
 4. OD-02 is decided (2026-12-23): MIT, copyright Gajendra K Mahato.
+5. The security contact is decided (2026-12-23): GitHub private vulnerability reporting, which is enabled on the repository.
 
 ## Phase 11 (accepted, 2026-12-22)
 
@@ -73,7 +74,6 @@ On the WSL machine (Docker Desktop style networking) the Toxiproxy container is 
 
 ## Waiting on the maintainer
 
-- The private security contact for `SECURITY.md`.
 - OD-04: how long a delivery may keep being deferred (not built; `outbox.deferred_age` is INFO until it is decided).
 - I-48: whether to list `guzzlehttp/psr7` and `psr/http-message` in `composer.json` (needs an ADR).
 - Review of choices made during implementation: OD-23 (P10), OD-10, OD-12, OD-14, OD-15, OD-17, OD-18, OD-19 and OD-20 in [open-decisions](../architecture/open-decisions.md).

@@ -5,7 +5,7 @@ Status: **in progress, not ready for review**. Nothing is committed, tagged or p
 ## Completed functionality
 
 - User guides in `docs/guides/`. [Getting started](../../guides/getting-started.md) is a copy-paste walkthrough from a new application to a webhook received, with file paths, expected output and troubleshooting. The others cover recording, endpoints, receiving (PHP, Python and Node.js verification), the inbox, multi-tenancy, operations and upgrading. Every configuration sample is a whole section.
-- `README.md` rewritten; `SECURITY.md` added (**no contact yet**); changelog tidied.
+- `README.md` rewritten; `SECURITY.md` added (contact: GitHub private vulnerability reporting); changelog tidied.
 - A `Documentation` test suite: every PHP, Python and JavaScript sample is run; `php artisan` lines are checked; configuration samples must list every key of their section.
 - `scripts/fresh-install.sh`: does what the walkthrough says, in a new application.
 - **Guzzle 8 support** (OD-26, decided by the maintainer on 2026-12-23). `HttpTransportDriver` is the only change in `src/`.
@@ -70,7 +70,7 @@ The Prometheus adapter runs against a stand-in for `promphp/prometheus_client_ph
 | Open decisions | Those listed in `status.md` |
 | Benchmarks on the reference environment | No |
 | README guarantees, receiver guide against the real signer, CHANGELOG | Done |
-| SECURITY.md contact | **Missing** |
+| SECURITY.md contact | Done: GitHub private vulnerability reporting, enabled on the repository |
 | Docs reconciled | Done, 2026-12-23 (I-98) |
 | Threat model, SSRF vector and Standard Webhooks reviews | Not done |
 | Version, tag, Packagist, release notes | Not started; each needs approval |
@@ -87,6 +87,6 @@ CI's "stable" jobs now resolve Guzzle 8 with Laravel 13; CI has not run on this 
 
 ## Remaining work
 
-The maintainer's decision on the security contact, the long runs, the three security reviews, the fresh install on the other PHP versions, then the release candidate.
+The long runs, the three security reviews, the fresh install on the other PHP versions, then the release candidate.
 
 ## Ready for review: no
