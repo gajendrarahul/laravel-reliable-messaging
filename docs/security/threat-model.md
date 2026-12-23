@@ -34,8 +34,17 @@ The controls above were built and tested as listed. What the review changed:
 
 - **T4:** the address policy unwraps IPv4-mapped, NAT64 and 6to4 addresses and judges the IPv4 address inside, for blocking and for allowing. `localhost` names are refused without DNS. Resolver answers that are not canonical addresses are blocked.
 - **T8:** the redactor also removes the key bytes and the URL-safe base64 form of a secret. `CanarySecretTest` found the key bytes in a stored response excerpt before this was added.
-- **New residual risk:** the Standard Webhooks specification publishes no fixed secret and signature pair (see `tests/Fixtures/standard-webhooks-vectors.json`), so interoperability is shown with inputs from the specification and its reference tests and with signatures computed independently from its formula. The reference library was not run.
+- **New residual risk:** the Standard Webhooks specification publishes no fixed secret and signature pair (see `tests/Fixtures/standard-webhooks-vectors.json`), so interoperability is shown with inputs from the specification and its reference tests and with signatures computed independently from its formula. The reference library was not run in P7; it was in P12 (below).
 - **New residual risk:** without the `intl` extension, hosts with non-ASCII names are refused. `dns_get_record` may not return AAAA records on some platforms, in which case only IPv4 addresses are checked and pinned; `DnsResolver` is the seam to replace.
+
+## Reviewed in P12 (2026-12-23)
+
+- **T4 (I-100):** more address forms that lead to internal hosts are blocked, and cloud platform addresses stay blocked inside an allowed range.
+- **T2 (I-101):** with the Standard Webhooks verifier, the idempotency key comes from `webhook-id` or the signed body, never from another header.
+- **T2a (I-102), new threat:** a secret shared by several tenants let a request be replayed from one to another. The boot refuses it.
+- **T10, T22:** each now has a test of its own.
+- **Signatures:** compared by hand with the Standard Webhooks reference libraries, see [hmac-signatures](hmac-signatures.md). This check is not part of the test suite.
+- **Remaining risks:** an event type taken from a header is not signed. A host's own verifier or secret provider can bring T2 and T2a back. A platform address that is not on the list can be opened by a wide allowed range.
 
 ## Out of scope for the threat model
 

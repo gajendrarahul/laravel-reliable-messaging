@@ -72,7 +72,7 @@ The Prometheus adapter runs against a stand-in for `promphp/prometheus_client_ph
 | README guarantees, receiver guide against the real signer, CHANGELOG | Done |
 | SECURITY.md contact | Done: GitHub private vulnerability reporting, enabled on the repository |
 | Docs reconciled | Done, 2026-12-23 (I-98) |
-| Threat model, SSRF vector and Standard Webhooks reviews | Not done |
+| Threat model, SSRF vector and Standard Webhooks reviews | Done, 2026-12-23 ("Security reviews" below) |
 | Version, tag, Packagist, release notes | Not started; each needs approval |
 
 ## Deviations and decisions
@@ -97,8 +97,18 @@ Native Linux, 4 cores, PHP 8.4, Guzzle 8.8.1. Product code as of `20e10ec`, whic
 
 FI-8 had only been covered with a scripted endpoint. `NetworkFlappingTest` is new and is its first run through Toxiproxy. FI-1 to FI-7, FI-9 and FI-11 ran in `composer ci` the same day. PostgreSQL 15 and MySQL 9 were not part of the long runs.
 
+## Security reviews (2026-12-23)
+
+| Review | Result |
+|---|---|
+| Threat model against the code | Two gaps, fixed: I-101 (a key from an unsigned header) and I-102 (a secret shared by tenants). T10 and T22 had no test of their own and now do |
+| SSRF vectors against published bypasses and the IANA registries | I-100, fixed: address forms that were taken for public, and cloud platform addresses inside an allowed range |
+| Standard Webhooks interoperability | No difference from the reference libraries (PHP: 18,000 checks; Python: 200 signatures and the 8 fixture vectors). Run by hand, not in the test suite |
+
+I-100 to I-102 can stop an application that started before, or block an address it used; `CHANGELOG.md` says what to change. Commits: `8c0b240`, `d478254`, `00978b7` (fixes) and `bb3a8b6` (tests). Each of the four passed Pint, PHPStan, deptrac and every test suite on its own (PHP 8.4, Redis, Toxiproxy), with `pgsql18` and `mysql84` as separate runs. On `bb3a8b6` that is 2,139 tests per engine; the only skip is a MySQL-only test in the PostgreSQL run.
+
 ## Remaining work
 
-The three security reviews, the fresh install on the other PHP versions, then the release candidate.
+The fresh install on the other PHP versions, then the release candidate.
 
 ## Ready for review: no

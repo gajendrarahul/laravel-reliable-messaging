@@ -2,7 +2,7 @@
 
 ## Scheme: `standard_webhooks_v1`
 
-LRM signs outbound webhooks and verifies inbound ones using the format of the *Standard Webhooks* specification. The specification publishes no fixed secret and signature pair, so there are no official vectors to run. P7 checked the implementation with inputs from the specification and its reference tests, against signatures computed independently from its formula (I-56). The reference library itself was not run.
+LRM signs outbound webhooks and verifies inbound ones using the format of the *Standard Webhooks* specification. The specification publishes no fixed secret and signature pair, so there are no official vectors to run. P7 checked the implementation with inputs from the specification and its reference tests, against signatures computed independently from its formula (I-56). On 2026-12-23 the signer and the verifier were compared by hand with the reference libraries at commit `0b7180a233`: 18,000 checks with the PHP library and 200 signatures with the Python library, no difference. That check is not part of the test suite.
 
 ### Secret format
 
