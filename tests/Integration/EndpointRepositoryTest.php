@@ -105,6 +105,8 @@ final class EndpointRepositoryTest extends IntegrationTestCase
         $repository->archive($other, $id);
 
         self::assertNull($repository->find($other, $id));
+        self::assertNull($repository->signingSecret($other, $id));
+        self::assertSame('first', $repository->signingSecret($this->tenant(), $id)?->ciphertext);
         self::assertSame([], $repository->all($other, true));
         self::assertSame([], $repository->subscriptions($other));
         $view = $repository->find($this->tenant(), $id);

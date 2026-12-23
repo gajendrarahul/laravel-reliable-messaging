@@ -142,6 +142,11 @@ function serve($connection, string $directory, bool $tls): void
             fwrite($connection, "HTTP/1.1 {$query('status', '200')} X\r\nContent-Length: {$bytes}\r\nConnection: close\r\n\r\n");
             pour($connection, $bytes);
             break;
+        case '/gzip':
+            // A small compressed body that becomes a large one for whoever unpacks it.
+            $packed = (string) gzencode(str_repeat('a', (int) $query('bytes', '20000000')), 9);
+            fwrite($connection, "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: ".strlen($packed)."\r\nConnection: close\r\n\r\n".$packed);
+            break;
         case '/endless':
             // No length: the body ends only when someone hangs up.
             fwrite($connection, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");

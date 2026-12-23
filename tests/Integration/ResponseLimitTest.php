@@ -46,6 +46,36 @@ final class ResponseLimitTest extends HttpDeliveryTestCase
         self::assertLessThan(5000, (int) $this->text($this->attempts($db, $id)[0]['duration_ms']));
     }
 
+    /** The request asks for no compression; a hostile receiver compresses anyway. */
+    public function test_a_compressed_body_is_never_unpacked(): void
+    {
+        $receiver = $this->receiver();
+        $transport = new HttpTransportDriver(caBundle: TestCertificates::get()->authority);
+
+        $result = $transport->send(new TransportRequest(
+            $receiver->url('/gzip?bytes=20000000'), ['127.0.0.1'], $receiver->port, [], '{}', 5, 5, maxResponseBytes: 100_000, excerptBytes: 100_000,
+        ));
+
+        // Unpacked it would be 20 MB: over the limit, and all "a".
+        self::assertSame([200, false], [$result->httpStatus, $result->responseTruncated]);
+        self::assertStringStartsWith("\x1f", (string) $result->responseExcerpt, 'the packed bytes, made readable');
+        self::assertStringNotContainsString('aaaa', (string) $result->responseExcerpt);
+    }
+
+    #[DataProvider('engines')]
+    public function test_a_compressed_body_does_not_change_the_outcome(string $server): void
+    {
+        $db = $this->httpDatabase($server);
+        $receiver = $this->receiver();
+        memory_reset_peak_usage();
+        $before = memory_get_peak_usage();
+
+        $id = $this->sendTo($db, $receiver->url('/gzip?bytes=20000000'));
+
+        self::assertSame(['delivered', null, null], $this->outcome($db, $id));
+        self::assertLessThan(5_000_000, memory_get_peak_usage() - $before);
+    }
+
     public function test_the_transport_says_when_it_stopped_reading(): void
     {
         $receiver = $this->receiver();
