@@ -24,7 +24,7 @@ Report: [phase-12](reports/phase-12-report.md). Read it first. Guides, `README.m
 
 **Next**
 1. OD-26 is done: Guzzle 7 and 8 both work, and a new Laravel 13 application installs the package from GitHub (checked 2026-12-23).
-   - Guzzle advisory GHSA-jxpx-53gf-mvvw (2026-12-23): the package is not affected, because it always sets `proxy` (`PinnedConnectionTest` covers `$_SERVER['HTTP_PROXY']`). The minimums are now 7.19.1 and 8.8.1; not committed yet. `composer ci` passes on both, and the lowest dependencies pass. GitHub CI passed for `77a054d`; the full nightly matrix had not yet run on it.
+   - Guzzle advisory GHSA-jxpx-53gf-mvvw (2026-12-23): the package is not affected, because it always sets `proxy` (`PinnedConnectionTest` covers `$_SERVER['HTTP_PROXY']`). The minimums are now 7.19.1 and 8.8.1; pushed as `e4c6f7d`. `composer ci` passes on both, the lowest dependencies pass, and GitHub CI passed on `e4c6f7d` (2026-12-23). The full nightly matrix had not yet run on it.
 
 Running `composer ci` here needs free memory (7.6 GB in WSL, `/tmp` and the test databases are in RAM). When memory runs out, the concurrency tests time out or MySQL is killed (exit 137).
 2. Reconcile the specification with the P0 to P11 deviations (task 2).
