@@ -2,7 +2,7 @@
     "name": "gajendrarahul/laravel-reliable-messaging",
     "description": "Transactional outbox and inbox for Laravel: at-least-once webhook delivery over HTTP with leases, retries, dead letters, circuit breakers and multi-tenancy.",
     "type": "library",
-    "license": "proprietary",
+    "license": "MIT",
     "keywords": [
         "laravel",
         "outbox",

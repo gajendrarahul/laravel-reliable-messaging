@@ -29,7 +29,7 @@ Report: [phase-12](reports/phase-12-report.md). Read it first. Guides, `README.m
 Running `composer ci` here needs free memory (7.6 GB in WSL, `/tmp` and the test databases are in RAM). When memory runs out, the concurrency tests time out or MySQL is killed (exit 137).
 2. Reconcile the specification with the P0 to P11 deviations (task 2).
 3. Before tagging: rerun the chaos, soak and failure suites, the security reviews of the release checklist, and the fresh install on the other PHP versions.
-4. `composer update` locally: the ignored lock file has advisories.
+4. OD-02 is decided (2026-12-23): MIT, copyright Gajendra K Mahato.
 
 ## Phase 11 (accepted, 2026-12-22)
 
@@ -73,7 +73,6 @@ On this machine (WSL, Docker Desktop style networking) the Toxiproxy container i
 
 ## Waiting on the maintainer
 
-- OD-02: which license.
 - The private security contact for `SECURITY.md`.
 - OD-04: how long a delivery may keep being deferred (not built; `outbox.deferred_age` is INFO until it is decided).
 - I-48: whether to list `guzzlehttp/psr7` and `psr/http-message` in `composer.json` (needs an ADR).

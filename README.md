@@ -2,7 +2,7 @@
 
 A transactional outbox and inbox for Laravel. Record an event in the same database transaction as your business data, and workers deliver it as a signed webhook, with retries, dead letters and circuit breakers. On PostgreSQL and MySQL, with multi-tenancy.
 
-> **Not released yet.** There is no tagged version and no license (see [License](#license)).
+> **Not released yet.** There is no tagged version.
 
 ## Guarantees
 
@@ -59,4 +59,4 @@ The design documents start at [docs/README.md](docs/README.md). To report a vuln
 
 ## License
 
-Not decided yet (OD-02). See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

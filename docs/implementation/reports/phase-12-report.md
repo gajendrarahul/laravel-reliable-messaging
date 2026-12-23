@@ -66,7 +66,7 @@ The Prometheus adapter runs against a stand-in for `promphp/prometheus_client_ph
 | Coverage thresholds (S12) | Not measured |
 | S1–S19 | S11 and S16 partly met; no written waiver |
 | Open implementation findings | I-07 (PostgreSQL 16 and 17), I-48 |
-| Open decisions | OD-02 and those listed in `status.md` |
+| Open decisions | Those listed in `status.md` |
 | Benchmarks on the reference environment | No |
 | README guarantees, receiver guide against the real signer, CHANGELOG | Done |
 | SECURITY.md contact | **Missing** |
@@ -86,6 +86,6 @@ CI's "stable" jobs now resolve Guzzle 8 with Laravel 13; CI has not run on this 
 
 ## Remaining work
 
-The maintainer's decisions (license, security contact), reconciling the specification, the long runs, the three security reviews, the fresh install on the other PHP versions, then the release candidate.
+The maintainer's decision on the security contact, reconciling the specification, the long runs, the three security reviews, the fresh install on the other PHP versions, then the release candidate.
 
 ## Ready for review: no
