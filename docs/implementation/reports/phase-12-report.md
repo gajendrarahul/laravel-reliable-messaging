@@ -1,0 +1,91 @@
+# Phase 12 Report: Documentation and Public Release
+
+Status: **in progress, not ready for review**. Nothing is committed, tagged or published. Date: 2026-12-23.
+
+## Completed functionality
+
+- User guides in `docs/guides/`. [Getting started](../../guides/getting-started.md) is a copy-paste walkthrough from a new application to a webhook received, with file paths, expected output and troubleshooting. The others cover recording, endpoints, receiving (PHP, Python and Node.js verification), the inbox, multi-tenancy, operations and upgrading. Every configuration sample is a whole section.
+- `README.md` rewritten; `SECURITY.md` added (**no contact yet**); changelog tidied.
+- A `Documentation` test suite: every PHP, Python and JavaScript sample is run; `php artisan` lines are checked; configuration samples must list every key of their section.
+- `scripts/fresh-install.sh`: does what the walkthrough says, in a new application.
+- **Guzzle 8 support** (OD-26, decided by the maintainer on 2026-12-23). `HttpTransportDriver` is the only change in `src/`.
+
+## Files created / modified
+
+| Path | |
+|---|---|
+| `src/Infrastructure/Http/HttpTransportDriver.php`, `composer.json` | Guzzle 7 and 8 |
+| `tests/Integration/ResponseLimitTest.php` | the stored error detail, which nothing covered |
+| `docs/guides/*.md` (8 files), `SECURITY.md` | new |
+| `tests/Documentation/*`, `tests/Support/DocExamples.php`, `tests/Support/Fixtures/PrometheusStub.php` | new |
+| `scripts/fresh-install.sh`, `scripts/fresh-install/{run.sh,prepare.php}` | new |
+| `README.md`, `CHANGELOG.md`, `docs/README.md`, `phpunit.xml.dist`, `docs/architecture/{open-decisions,technology-decisions}.md`, `docs/release/compatibility-matrix.md`, `docs/implementation/status.md` | modified |
+
+## Database changes
+
+None.
+
+## Tests executed and results
+
+| Run | Result |
+|---|---|
+| `composer ci` before any change (PHP 8.6, `pgsql18`, `mysql84`, Redis) | passed: 2520 tests, 32 skipped |
+| `composer ci` on the final tree, Guzzle 7.18.0 | passed: 2547 tests, 32 skipped; Pint, PHPStan, deptrac clean |
+| `composer ci` on the final tree, Guzzle 8.8.1 (throwaway copy) | passed: 2547 tests, 32 skipped; Pint, PHPStan, deptrac clean |
+| Lowest dependencies (PHP 8.3, Laravel 12.77.0, `--prefer-lowest`, Guzzle 7) | passed: 2549 tests, 27 skipped; PHPStan clean |
+| Fresh install, Laravel 12.78.0 (Guzzle 7) and 13.49.0 (Guzzle 8), both engines | passed |
+| The guide's GitHub install commands, new Laravel 12 application | passed (installs the pushed `main`) |
+
+The Prometheus adapter runs against a stand-in for `promphp/prometheus_client_php`, so its calls to the real library are **not** verified. The tenancy samples use no third-party tenancy package.
+
+## Found while writing
+
+1. **OD-26, fixed:** a new Laravel 13 application could not install the package.
+2. An application with an inbox source whose secret is empty does not boot, `composer install` included. This is the intended check; the guides say so.
+3. A configuration section with keys left out is refused, so the guides show whole sections.
+4. The `EndpointChanges` docblock shows `new EndpointChanges`, but the constructor is private. The guide uses `EndpointChanges::none()`; the docblock is not fixed.
+
+## Acceptance criteria
+
+| | Result |
+|---|---|
+| Release checklist complete | **No** (below) |
+| Fresh-install test green on the matrix | **Partly**: PHP 8.3 with Laravel 12 and PHP 8.4 with Laravel 13 pass; other PHP versions not run |
+| Docs match the behavior | The new guides are tested. **The specification has not been reconciled with the P0–P11 deviations (task 2)** |
+
+### Release checklist
+
+| Item | State |
+|---|---|
+| CI matrix green | Not checked: `gh` is not installed here. PostgreSQL 16 and 17 never run |
+| Long concurrency, failure and chaos runs within 7 days | No: last run in P11, 2026-12-15 and 16. Rerun before tagging |
+| Security suite, canary | Pass (in `composer ci`) |
+| `composer audit` clean | The local, git-ignored lock file has new advisories; a fresh resolve has none. Run `composer update` |
+| PHPStan, Pint, deptrac | Pass |
+| Mutation MSI ≥ 75% | 87% in P11; Infection is still removed (OD-24) |
+| Coverage thresholds (S12) | Not measured |
+| S1–S19 | S11 and S16 partly met; no written waiver |
+| Open implementation findings | I-07 (PostgreSQL 16 and 17), I-48 |
+| Open decisions | OD-02 and those listed in `status.md` |
+| Benchmarks on the reference environment | No |
+| README guarantees, receiver guide against the real signer, CHANGELOG | Done |
+| SECURITY.md contact | **Missing** |
+| Docs reconciled | **Not done** |
+| Threat model, SSRF vector and Standard Webhooks reviews | Not done |
+| Version, tag, Packagist, release notes | Not started; each needs approval |
+
+## Deviations and decisions
+
+[OD-26](../../architecture/open-decisions.md), and D1 in technology-decisions now allows Guzzle 8.
+
+## Known issues and risks
+
+The `guzzlehttp/guzzle` constraint still allows versions with an advisory (PKSA-m2sm-vwsc-j9wy, below 7.19.1 and 8.8.1, proxy header on CLI). The transport always sets the `proxy` option, but whether that fully avoids it has not been checked. Decide whether to raise the floors.
+
+CI's "stable" jobs now resolve Guzzle 8 with Laravel 13; CI has not run on this tree.
+
+## Remaining work
+
+The maintainer's decisions (license, security contact), reconciling the specification, the long runs, the three security reviews, the fresh install on the other PHP versions, then the release candidate.
+
+## Ready for review: no

@@ -1,6 +1,6 @@
 # Where the work stands
 
-Last updated: 2026-12-22 (Phase 10 pushed; **Phase 11 is pushed (`c359d6b..bb14ad0`: `3e5f7dd`, seven commits `a76ff89` to `acf98dd`, and a docs commit), accepted by the maintainer on 2026-12-22**). Phase 12 is not started.
+Last updated: 2026-12-23 (**Phase 12 is in progress and uncommitted**; Phase 11 was accepted on 2026-12-22).
 
 ## Done
 
@@ -17,6 +17,16 @@ Last updated: 2026-12-22 (Phase 10 pushed; **Phase 11 is pushed (`c359d6b..bb14a
 | 8: Inbox | approved, pushed, CI passed | [phase-08](reports/phase-08-report.md) |
 | 9: Circuit breaker and `outbox:status` | pushed (`15cc07e..0a8219c`, five commits, each passed `composer ci`) | [phase-09](reports/phase-09-report.md) |
 | 10: Observability and developer experience | pushed (`0a8219c..c359d6b`, nine commits, each passed `composer ci`), **waiting for review** | [phase-10](reports/phase-10-report.md) |
+
+## Phase 12 (in progress, uncommitted)
+
+Report: [phase-12](reports/phase-12-report.md). Read it first. Guides, `README.md`, `SECURITY.md`, the `Documentation` test suite and `scripts/fresh-install.sh` are written; `composer ci` passes on Guzzle 7 and 8 (2547 tests, 32 skipped), and the lowest dependencies pass.
+
+**Next**
+1. OD-26 is done: Guzzle 7 and 8 both work, and new Laravel 13 applications install the package once this is pushed.
+2. Reconcile the specification with the P0 to P11 deviations (task 2).
+3. Before tagging: rerun the chaos, soak and failure suites, the security reviews of the release checklist, and the fresh install on the other PHP versions.
+4. `composer update` locally: the ignored lock file has advisories.
 
 ## Phase 11 (accepted, 2026-12-22)
 
@@ -61,6 +71,7 @@ On this machine (WSL, Docker Desktop style networking) the Toxiproxy container i
 ## Waiting on the maintainer
 
 - OD-02: which license.
+- The private security contact for `SECURITY.md`.
 - OD-04: how long a delivery may keep being deferred (not built; `outbox.deferred_age` is INFO until it is decided).
 - I-48: whether to list `guzzlehttp/psr7` and `psr/http-message` in `composer.json` (needs an ADR).
 - Review of choices made during implementation: OD-23 (P10), OD-10, OD-12, OD-14, OD-15, OD-17, OD-18, OD-19 and OD-20 in [open-decisions](../architecture/open-decisions.md).
