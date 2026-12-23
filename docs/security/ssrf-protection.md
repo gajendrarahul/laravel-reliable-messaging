@@ -23,21 +23,27 @@ URL validation alone is **not** sufficient, because the hostname can resolve to 
 | `169.254.0.0/16` | Link-local, including cloud metadata `169.254.169.254` |
 | `192.0.0.0/24` | IETF protocol assignments |
 | `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` | Documentation (TEST-NET) |
+| `192.88.99.0/24` | Deprecated 6to4 relays |
 | `198.18.0.0/15` | Benchmarking |
 | `224.0.0.0/4` | Multicast |
 | `240.0.0.0/4`, `255.255.255.255/32` | Reserved and broadcast |
 | `::/128`, `::1/128` | Unspecified and loopback |
 | `::ffff:0:0/96` | IPv4-mapped: **unwrap** the embedded IPv4 and classify it |
-| `64:ff9b::/96`, `64:ff9b:1::/48` | NAT64: unwrap the embedded IPv4 and classify it |
+| `64:ff9b::/96` | NAT64: unwrap the embedded IPv4 and classify it |
+| `64:ff9b:1::/48` | Local-use NAT64 (RFC 8215). The network chooses where the IPv4 address sits, so it cannot be read reliably: blocked. A network that uses it allows its own prefix |
 | `2002::/16` | 6to4: unwrap the embedded IPv4 and classify it |
 | `fc00::/7` | Unique local |
 | `fe80::/10` | Link-local |
 | `ff00::/8` | Multicast |
-| `100::/64` | Discard-only |
-| `2001:db8::/32` | Documentation |
+| any prefix + `0000:5efe` or `0200:5efe` + IPv4 | ISATAP: both the prefix and the embedded IPv4 must be allowed |
+| `2001::/23` | IETF protocol assignments: Teredo (`2001::/32`, which hides an IPv4 address), benchmarking, ORCHID |
+| `5f00::/16` | Segment routing (SRv6) ids |
+| `100::/64`, `100:0:0:1::/64` | Discard-only and dummy prefix |
+| `2001:db8::/32`, `3fff::/20` | Documentation |
 | `fd00:ec2::254/128` | AWS IMDS over IPv6 (already inside `fc00::/7`, listed for explicitness) |
+| `168.63.129.16` | Azure's platform address. It is public by number, and only Azure virtual machines reach it |
 
-Anything that is not a canonical address (an octal, hexadecimal or decimal spelling, an IPv6 zone, a name) in a resolver's answer is treated as blocked. Operators may **add** ranges (`security.extra_blocked_cidrs`) and may **allow** specific CIDRs (`security.allowed_cidrs`) for legitimate internal receivers. An allowed CIDR overrides the blocklist only for addresses inside it. It cannot allow `169.254.169.254/32` or the IPv6 metadata address, in any spelling (mapped, NAT64, 6to4), and boot validation rejects any allowed range that covers one. An address in an operator's extra blocked range stays blocked even if an allowed range holds it. A wrapped address (mapped, NAT64, 6to4) is judged by the IPv4 address in it, for the allow list too. Every allow entry makes `messaging:health` report an informational note.
+Anything that is not a canonical address (an octal, hexadecimal or decimal spelling, an IPv6 zone, a name) in a resolver's answer is treated as blocked. Operators may **add** ranges (`security.extra_blocked_cidrs`) and may **allow** specific CIDRs (`security.allowed_cidrs`) for legitimate internal receivers. An allowed CIDR overrides the blocklist only for addresses inside it. It cannot allow `169.254.169.254/32` or the IPv6 metadata address, in any spelling (mapped, NAT64, 6to4), and boot validation rejects any allowed range that covers one. Other platform addresses that hand out credentials or configuration (`100.100.100.200`, `168.63.129.16`, `169.254.170.2`, `169.254.170.23`, `192.0.0.192`, `fd00:ec2::23`, `fd20:ce::254`) stay blocked inside an allowed range, without refusing the range: allowing `100.64.0.0/10` does not open Alibaba Cloud's. An address in an operator's extra blocked range stays blocked even if an allowed range holds it. A wrapped address (mapped, NAT64, 6to4) is judged by the IPv4 address in it, for the allow list too. Every allow entry makes `messaging:health` report an informational note.
 
 Classification uses binary CIDR matching on `inet_pton` output (`IpRangePolicy`), not regular expressions and not `filter_var` flags alone. `filter_var(FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)` is used only as an additional assertion in tests to catch disagreements.
 

@@ -56,8 +56,19 @@ final class IpRangePolicyTest extends TestCase
             '0:0:0:0:0:ffff:7f00:1', '::FFFF:7F00:1',
             // NAT64 (RFC 6052) of internal addresses
             '64:ff9b::a00:1', '64:ff9b::7f00:1', '64:ff9b::a9fe:a9fe', '64:ff9b::c0a8:101',
-            // local-use NAT64 (RFC 8215), the address split around byte 8
-            '64:ff9b:1:a00::', '64:ff9b:1:a00:0:100::',
+            // local-use NAT64 (RFC 8215): where the IPv4 address sits depends on the network, so none is taken for public
+            '64:ff9b:1::', '64:ff9b:1:a00::', '64:ff9b:1:a00:0:100::', '64:ff9b:1:abcd::a00:1', '64:ff9b:1:808:8:800::',
+            '64:ff9b:1:ffff:ffff:ffff:ffff:ffff',
+            // ISATAP (RFC 5214) of internal addresses, under any prefix and with either form of the marker
+            '2606:4700::5efe:a00:1', '2606:4700::200:5efe:7f00:1', '2606:4700::5efe:a9fe:a9fe', '2606:4700::5efe:10.0.0.1',
+            // ... and an internal prefix stays internal, whatever is embedded
+            'fe80::5efe:808:808', 'fd00::200:5efe:808:808',
+            // Teredo and the rest of the IETF protocol block 2001::/23
+            '2001::', '2001:0:4136:e378:8000:63bf:f5ff:fffe', '2001:2::1', '2001:10::1', '2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff',
+            // the dummy prefix, SRv6 segment ids, and the old 6to4 relays
+            '100:0:0:1::', '100:0:0:1:ffff:ffff:ffff:ffff', '5f00::', '5f00:ffff:ffff:ffff:ffff:ffff:ffff:ffff', '192.88.99.0', '192.88.99.255',
+            // Azure's platform address looks public and is not
+            '168.63.129.16', '::ffff:168.63.129.16', '64:ff9b::a83f:8110',
             // 6to4 of internal addresses
             '2002:a00:1::', '2002:7f00:1::1', '2002:a9fe:a9fe::', '2002:c0a8:101:ffff::1',
         ];
@@ -83,7 +94,10 @@ final class IpRangePolicyTest extends TestCase
             '2606:4700::1111', '2a00:1450:4001::200e', '2001:4860:4860::8888',
             // NAT64 and 6to4 of public addresses reach public hosts
             '64:ff9b::808:808', '2002:808:808::1', '::ffff:8.8.8.8', '::ffff:808:808',
-            '64:ff9b:1:808:8:800::',
+            // ISATAP of a public address under a public prefix
+            '2606:4700::5efe:808:808',
+            // the neighbours of the ranges above
+            '2001:200::', '100:0:0:2::', '5eff:ffff::1', '5f01::', '192.88.98.255', '192.88.100.0', '168.63.129.15', '168.63.129.17',
         ];
 
         return array_combine($addresses, array_map(static fn (string $a): array => [$a], $addresses));
@@ -221,6 +235,36 @@ final class IpRangePolicyTest extends TestCase
         self::assertFalse($policy->isBlocked('169.254.169.253'));
         self::assertTrue($policy->isBlocked('169.254.169.254'));
         self::assertTrue($policy->isBlocked('::ffff:169.254.169.254'));
+    }
+
+    /**
+     * @return array<string, array{string, string, string}> allowed range, address in it that stays blocked, neighbour that opens
+     */
+    public static function platformAddresses(): array
+    {
+        return [
+            'Alibaba Cloud' => ['100.64.0.0/10', '100.100.100.200', '100.100.100.201'],
+            'Oracle Cloud' => ['192.0.0.0/24', '192.0.0.192', '192.0.0.193'],
+            'Amazon ECS' => ['169.254.170.0/24', '169.254.170.2', '169.254.170.3'],
+            'Amazon EKS' => ['169.254.170.0/24', '169.254.170.23', '169.254.170.24'],
+            'Amazon EKS over IPv6' => ['fd00:ec2::/122', 'fd00:ec2::23', 'fd00:ec2::24'],
+            'Google Cloud over IPv6' => ['fd20:ce::/32', 'fd20:ce::254', 'fd20:ce::253'],
+            'Azure' => ['168.63.129.0/24', '168.63.129.16', '168.63.129.17'],
+            'an IPv6 spelling' => ['100.64.0.0/10', '::ffff:100.100.100.200', '::ffff:100.100.100.201'],
+            'ISATAP' => ['100.64.0.0/10', '2606:4700::5efe:6464:64c8', '2606:4700::5efe:6464:64c9'],
+            'local-use NAT64, last four bytes' => ['64:ff9b:1::/48', '64:ff9b:1:abcd::a9fe:a9fe', '64:ff9b:1:abcd::808:808'],
+            'local-use NAT64, around byte 8' => ['64:ff9b:1::/48', '64:ff9b:1:a9fe:a9:fe00::', '64:ff9b:1:808:8:800::'],
+        ];
+    }
+
+    /** A wide allowed range is legitimate; the credentials service inside it is not what was meant. */
+    #[DataProvider('platformAddresses')]
+    public function test_an_allowed_range_never_opens_a_cloud_platform_address(string $range, string $platform, string $neighbour): void
+    {
+        $policy = new IpRangePolicy(allowedCidrs: [$range]);
+
+        self::assertTrue($policy->isBlocked($platform), $platform);
+        self::assertFalse($policy->isBlocked($neighbour), $neighbour);
     }
 
     public function test_extra_blocked_ranges_add_to_the_defaults(): void

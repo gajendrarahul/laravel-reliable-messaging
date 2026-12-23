@@ -12,10 +12,11 @@ use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidConfiguration
  * It compares the binary form of the address with each range, and does not
  * use regular expressions or PHP's address filters. An IPv6 address that only
  * carries an IPv4 one (mapped, NAT64, 6to4) is judged by the IPv4 address in it,
- * because that is where the connection ends up. Anything that is not a canonical
+ * because that is where the connection ends up. An ISATAP address is judged by both,
+ * because its prefix is a real one. Anything that is not a canonical
  * address is blocked: what cannot be read cannot be shown to be public.
  *
- * Order of the decision: the cloud metadata addresses and the operator's extra
+ * Order of the decision: the cloud platforms' own addresses and the operator's extra
  * ranges block, then an allowed range opens, then the built-in ranges block.
  * Pure.
  */
@@ -30,6 +31,20 @@ final class IpRangePolicy
         '2002:a9fe:a9fe::/48',
     ];
 
+    /**
+     * Other addresses where a cloud platform hands out credentials or configuration. Always blocked. A range that
+     * holds one may still be allowed, for example 100.64.0.0/10 in a private network: the address itself stays shut.
+     */
+    private const PLATFORM = [
+        '100.100.100.200/32',  // Alibaba Cloud
+        '168.63.129.16/32',    // Azure: a public address that only its virtual machines reach
+        '169.254.170.2/32',    // Amazon ECS
+        '169.254.170.23/32',   // Amazon EKS
+        '192.0.0.192/32',      // Oracle Cloud
+        'fd00:ec2::23/128',    // Amazon EKS
+        'fd20:ce::254/128',    // Google Cloud
+    ];
+
     private const BLOCKED = [
         '0.0.0.0/8',
         '10.0.0.0/8',
@@ -39,6 +54,8 @@ final class IpRangePolicy
         '172.16.0.0/12',
         '192.0.0.0/24',
         '192.0.2.0/24',
+        // The deprecated 6to4 relays.
+        '192.88.99.0/24',
         '192.168.0.0/16',
         '198.18.0.0/15',
         '198.51.100.0/24',
@@ -47,9 +64,16 @@ final class IpRangePolicy
         '240.0.0.0/4',
         '::/128',
         '::1/128',
+        // Local-use NAT64: the network decides where in it the IPv4 address is, so it cannot be read reliably.
+        '64:ff9b:1::/48',
         '100::/64',
+        '100:0:0:1::/64',
+        // IETF protocol assignments: Teredo (which hides an IPv4 address), benchmarking, ORCHID.
+        '2001::/23',
         '2001:db8::/32',
         '3fff::/20',
+        // Segment routing ids.
+        '5f00::/16',
         'fc00::/7',
         'fe80::/10',
         // Site-local: deprecated, and still routed inside some networks.
@@ -66,10 +90,12 @@ final class IpRangePolicy
         ['::ffff:0:0', 96, [12, 13, 14, 15]],          // IPv4-mapped
         ['::ffff:0:0:0', 96, [12, 13, 14, 15]],        // IPv4-translated (SIIT)
         ['64:ff9b::', 96, [12, 13, 14, 15]],           // NAT64
-        ['64:ff9b:1::', 48, [6, 7, 9, 10]],            // local-use NAT64: RFC 6052 puts a zero byte between the halves
         ['2002::', 16, [2, 3, 4, 5]],                  // 6to4
         ['::', 96, [12, 13, 14, 15]],                  // IPv4-compatible (deprecated)
     ];
+
+    /** Where RFC 6052 puts the IPv4 address in 64:ff9b:1::/48, for a network prefix of 48, 56, 64 and 96 bits. */
+    private const LOCAL_NAT64 = [[6, 7, 9, 10], [7, 9, 10, 11], [9, 10, 11, 12], [12, 13, 14, 15]];
 
     /** @var list<array{string, int}> */
     private array $allowed = [];
@@ -79,6 +105,9 @@ final class IpRangePolicy
 
     /** @var list<array{string, int}> */
     private readonly array $metadata;
+
+    /** @var list<array{string, int}> */
+    private readonly array $platform;
 
     /** @var list<array{string, int}> */
     private readonly array $builtIn;
@@ -92,6 +121,7 @@ final class IpRangePolicy
     public function __construct(array $allowedCidrs = [], array $extraBlockedCidrs = [])
     {
         $this->metadata = array_map(fn (string $cidr): array => $this->range($cidr, 'security.metadata'), self::METADATA);
+        $this->platform = array_map(fn (string $cidr): array => $this->range($cidr, 'security.metadata'), self::PLATFORM);
         $this->builtIn = array_map(fn (string $cidr): array => $this->range($cidr, 'security.metadata'), self::BLOCKED);
 
         foreach ($allowedCidrs as $cidr) {
@@ -122,17 +152,25 @@ final class IpRangePolicy
         // What the connection reaches: the IPv4 address inside a wrapper, or the address itself.
         $reached = self::unwrap($binary) ?? $binary;
 
-        foreach ([$this->metadata, $this->extra] as $ranges) {
-            if (self::inAny($ranges, $binary) || self::inAny($ranges, $reached)) {
+        foreach ([$binary, $reached, ...self::localNat64($binary)] as $candidate) {
+            if (self::inAny($this->metadata, $candidate) || self::inAny($this->platform, $candidate)) {
                 return true;
             }
         }
 
-        if (self::inAny($this->allowed, $reached)) {
-            return false;
+        // An ISATAP address travels to its prefix and may end at the IPv4 address in it: both must be fine.
+        $tunnelled = self::isatap($binary);
+
+        return $this->isInternal($binary, $reached) || ($tunnelled !== null && $this->isBlocked((string) inet_ntop($tunnelled)));
+    }
+
+    private function isInternal(string $binary, string $reached): bool
+    {
+        if (self::inAny($this->extra, $binary) || self::inAny($this->extra, $reached)) {
+            return true;
         }
 
-        return self::inAny($this->builtIn, $reached);
+        return ! self::inAny($this->allowed, $reached) && self::inAny($this->builtIn, $reached);
     }
 
     /**
@@ -180,6 +218,33 @@ final class IpRangePolicy
         }
 
         return null;
+    }
+
+    /**
+     * Every IPv4 address that a local-use NAT64 address could stand for.
+     *
+     * @return list<string>
+     */
+    private static function localNat64(string $binary): array
+    {
+        if (! self::contains((string) inet_pton('64:ff9b:1::'), 48, $binary)) {
+            return [];
+        }
+
+        return array_map(
+            static fn (array $at): string => $binary[$at[0]].$binary[$at[1]].$binary[$at[2]].$binary[$at[3]],
+            self::LOCAL_NAT64,
+        );
+    }
+
+    /**
+     * The IPv4 address in an ISATAP address: any prefix, then 0000:5efe or 0200:5efe, then the address.
+     */
+    private static function isatap(string $binary): ?string
+    {
+        return strlen($binary) === 16 && in_array(substr($binary, 8, 4), ["\0\0\x5e\xfe", "\x02\0\x5e\xfe"], true)
+            ? substr($binary, 12)
+            : null;
     }
 
     /**

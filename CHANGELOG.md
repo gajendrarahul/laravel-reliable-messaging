@@ -50,6 +50,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - An event listener that left a database transaction open on the package's connection made the outbox worker send webhooks without recording them, so they were sent again. The transaction is now rolled back and logged as `messaging.transaction_leak`.
 
+### Security
+
+- The SSRF guard also blocks Teredo, ISATAP forms of internal addresses, local-use NAT64 (`64:ff9b:1::/48`), other reserved ranges, and Azure's platform address. Cloud platform addresses stay blocked inside a range in `security.allowed_cidrs`. A network that uses local-use NAT64 must list its own prefix there.
+
 ### Removed
 
 - Laravel 11 support, before the first release: its security support has ended and Composer refuses to install it by default.
