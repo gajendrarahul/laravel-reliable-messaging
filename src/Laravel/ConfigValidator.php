@@ -12,6 +12,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantContextResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantDatabaseManager;
 use Gajendrarahul\ReliableMessaging\Domain\Circuit\CircuitSettings;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimRequest;
+use Gajendrarahul\ReliableMessaging\Domain\Inbox\IdempotencyStrategy;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\SourceDefinition;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\UnhandledEventPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Observability\ObservabilitySettings;
@@ -21,6 +22,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenancyMode;
 use Gajendrarahul\ReliableMessaging\Domain\Transport\ResponseClassifier;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\TableNames;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Security\StandardWebhooksVerifier;
 
 /**
  * Validates the database, tenancy, recording, endpoint and worker settings. Later phases add theirs.
@@ -248,6 +250,17 @@ final class ConfigValidator
                 throw InvalidConfiguration::forKey(
                     "inbox.sources.{$name}.verifier",
                     'use "'.SourceDefinition::STANDARD_WEBHOOKS.'" or the name of a class implementing '.InboundSignatureVerifier::class.'. There is no way to turn verification off.',
+                );
+            }
+
+            // The signature covers webhook-id, the timestamp and the body, and no other header. A key from any other
+            // header could be changed on a captured request, which would then be processed once per key.
+            if (in_array($source->verifier, [SourceDefinition::STANDARD_WEBHOOKS, StandardWebhooksVerifier::class], true)
+                && $source->idempotency === IdempotencyStrategy::Header
+                && $source->idempotencyWhere !== 'webhook-id') {
+                throw InvalidConfiguration::forKey(
+                    "inbox.sources.{$name}.idempotency.header",
+                    'must be "webhook-id" with the Standard Webhooks verifier: other headers are not covered by the signature. For a key in the body use the "payload_path" strategy.',
                 );
             }
 

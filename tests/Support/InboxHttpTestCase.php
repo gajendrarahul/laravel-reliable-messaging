@@ -36,7 +36,7 @@ abstract class InboxHttpTestCase extends InboxTestCase
                     'event_type' => ['from' => 'payload_path', 'path' => 'type'],
                 ],
                 'bypath' => $standard + ['idempotency' => ['strategy' => 'payload_path', 'path' => 'id']],
-                'nokey' => $standard + ['idempotency' => ['strategy' => 'header', 'header' => 'x-request-key']],
+                'nokey' => $standard + ['idempotency' => ['strategy' => 'payload_path', 'path' => 'key']],
                 'fixed' => $standard + ['idempotency' => ['strategy' => 'header', 'header' => 'webhook-id'], 'tenant' => 'fixed:acme'],
             ],
         ];

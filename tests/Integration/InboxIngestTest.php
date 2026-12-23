@@ -198,7 +198,7 @@ final class InboxIngestTest extends InboxHttpTestCase
 
         $this->send($this->signer()->request('{"id":"e"}'), '/webhooks/nokey')
             ->assertStatus(400)->assertExactJson(['error' => 'missing_idempotency_key']);
-        $this->send($this->signer()->request('{"id":"e"}', null, null, ['x-request-key' => 'k-1']), '/webhooks/nokey')->assertStatus(202);
+        $this->send($this->signer()->request('{"id":"e","key":"k-1"}'), '/webhooks/nokey')->assertStatus(202);
         self::assertSame(1, $db->table('inbox_messages')->count());
     }
 

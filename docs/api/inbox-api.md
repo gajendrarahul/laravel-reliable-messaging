@@ -26,7 +26,7 @@ Middleware: `inbox.route.middleware` (default `['api']`). **Do not** add session
 ],
 ```
 
-Validation at boot: a verifier must be set (there is **no** "none" option), at least one secret (the list may be empty only when the host binds its own `InboundSecretProvider`), and an idempotency strategy named explicitly. There is no default strategy, so `body_hash` is never chosen by accident (OD-21).
+Validation at boot: a verifier must be set (there is **no** "none" option), at least one secret (the list may be empty only when the host binds its own `InboundSecretProvider`), and an idempotency strategy named explicitly. There is no default strategy, so `body_hash` is never chosen by accident (OD-21). With the Standard Webhooks verifier the `header` strategy takes `webhook-id` only, because no other header is signed (I-101).
 
 ## Incoming webhook lifecycle
 

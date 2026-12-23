@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Tests\Unit;
 
+use Gajendrarahul\ReliableMessaging\Contracts\InboundSignatureVerifier;
+use Gajendrarahul\ReliableMessaging\Domain\Inbox\InboundRequest;
+use Gajendrarahul\ReliableMessaging\Domain\Inbox\SourceDefinition;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\UnhandledEventPolicy;
+use Gajendrarahul\ReliableMessaging\Domain\Inbox\VerificationResult;
+use Gajendrarahul\ReliableMessaging\Domain\Security\InboundSecrets;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Exception\InvalidConfiguration;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\StandardWebhooksVerifier;
 use Gajendrarahul\ReliableMessaging\Laravel\ConfigValidator;
@@ -47,6 +52,28 @@ final class ConfigValidatorInboxTest extends TestCase
         self::assertSame(120, $own->inboxMysqlLockWaitTimeout);
     }
 
+    /** What a scheme signs is known only to its verifier, so a host's own may use any header. */
+    public function test_a_verifier_of_the_hosts_own_may_take_the_key_from_any_header(): void
+    {
+        $verifier = new class implements InboundSignatureVerifier
+        {
+            public function verify(InboundRequest $request, SourceDefinition $source, InboundSecrets $secrets): VerificationResult
+            {
+                return VerificationResult::verified();
+            }
+
+            public function method(): string
+            {
+                return 'own';
+            }
+        };
+        $settings = (new ConfigValidator)->validate($this->config([
+            'sources' => ['s' => [...self::SOURCE, 'verifier' => $verifier::class, 'idempotency' => ['strategy' => 'header', 'header' => 'X-Request-Id']]],
+        ]));
+
+        self::assertSame('x-request-id', $settings->inboxSources['s']->idempotencyWhere);
+    }
+
     public function test_sources_and_processors_are_read(): void
     {
         $settings = (new ConfigValidator)->validate($this->config([
@@ -84,6 +111,8 @@ final class ConfigValidatorInboxTest extends TestCase
             'a verifier that is not a class' => [['sources' => ['s' => [...self::SOURCE, 'verifier' => 'none']]], 'inbox.sources.s.verifier'],
             'a verifier class of the wrong kind' => [['sources' => ['s' => [...self::SOURCE, 'verifier' => NoopProcessor::class]]], 'inbox.sources.s.verifier'],
             'secrets that are not a list of text' => [['sources' => ['s' => [...self::SOURCE, 'secrets' => [123]]]], 'inbox.sources.s.secrets'],
+            'a key from a header that is not signed' => [['sources' => ['s' => [...self::SOURCE, 'idempotency' => ['strategy' => 'header', 'header' => 'x-request-id']]]], 'inbox.sources.s.idempotency.header'],
+            'the same with the verifier named by its class' => [['sources' => ['s' => [...self::SOURCE, 'verifier' => StandardWebhooksVerifier::class, 'idempotency' => ['strategy' => 'header', 'header' => 'webhook-timestamp']]]], 'inbox.sources.s.idempotency.header'],
             'an empty secret' => [['sources' => ['s' => [...self::SOURCE, 'secrets' => ['']]]], 'inbox.sources.s.secrets'],
             'processors for a source that does not exist' => [['processors' => ['ghost' => ['*' => NoopProcessor::class]]], 'inbox.processors.ghost'],
             'a processor class that does not exist' => [['sources' => ['s' => self::SOURCE], 'processors' => ['s' => ['*' => 'App\\Nope']]], 'inbox.processors.s.*'],

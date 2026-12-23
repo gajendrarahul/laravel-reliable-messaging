@@ -128,7 +128,7 @@ final class HexHmacVerifier implements InboundSignatureVerifier
 }
 ```
 
-A scheme without a signed timestamp has no replay window: only the idempotency key stops a captured request from being processed again after pruning. Without a message id header, use the `payload_path` idempotency strategy.
+A scheme without a signed timestamp has no replay window: only the idempotency key stops a captured request from being processed again after pruning. Take the key from something the sender signs: with an unsigned header, a captured request can be sent again under a new key and is processed again. For this example that means the `payload_path` idempotency strategy.
 
 ## One secret per tenant
 

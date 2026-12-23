@@ -53,6 +53,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Security
 
 - The SSRF guard also blocks Teredo, ISATAP forms of internal addresses, local-use NAT64 (`64:ff9b:1::/48`), other reserved ranges, and Azure's platform address. Cloud platform addresses stay blocked inside a range in `security.allowed_cidrs`. A network that uses local-use NAT64 must list its own prefix there.
+- An inbox source with the `standard_webhooks_v1` verifier and the `header` idempotency strategy must use `webhook-id`. The application does not start with another header, because it is not signed and a captured request could be replayed under a new key.
 
 ### Removed
 

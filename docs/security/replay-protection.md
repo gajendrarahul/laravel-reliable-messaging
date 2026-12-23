@@ -11,9 +11,11 @@ Two layers work together:
 
 An attacker who captured a valid request can only resend it within 300 s, and the dedup layer absorbs that resend. The attacker cannot change the id or timestamp without invalidating the signature.
 
+An event type taken from a header is not signed either. Use `payload_path` when the sender puts the type in the body.
+
 **Clock requirements:** the web servers that verify inbound requests need NTP-synchronized clocks. A skew of more than about 60 s reduces the effective window and may reject legitimate senders. `messaging:health` compares the PHP clock with the database clock and reports WARNING when the skew exceeds 30 s. This is a cheap proxy for NTP problems.
 
-**Idempotency strategies other than `header`:** with `payload_path`, the key must also be covered by the signature (it is, because it is part of the body). With `body_hash`, any byte change creates a new key, but the signature still blocks forgery.
+**Idempotency strategies:** the key must be covered by the signature, or a captured request could be sent again under a new key within the window. With the Standard Webhooks verifier the `header` strategy therefore accepts `webhook-id` only, checked at boot (I-101); a verifier of the host's own must see to it itself. With `payload_path`, the key must also be covered by the signature (it is, because it is part of the body). With `body_hash`, any byte change creates a new key, but the signature still blocks forgery.
 
 ## Outbound (helping receivers)
 
@@ -24,4 +26,4 @@ LRM gives receivers what they need for their own replay protection:
 
 ## Verification
 
-`VerifierTest` (300 s accepted, 301 s rejected, past and future alike; a replay with a new timestamp fails), `InboxIngestTest` and `InboxDedupConcurrencyTest` (the same signed request again gives one row and a 202), `HealthCheckUnitTest` (clock skew).
+`VerifierTest` (300 s accepted, 301 s rejected, past and future alike; a replay with a new timestamp fails), `ConfigValidatorInboxTest` (a key from an unsigned header is refused), `InboxIngestTest` and `InboxDedupConcurrencyTest` (the same signed request again gives one row and a 202), `HealthCheckUnitTest` (clock skew).
