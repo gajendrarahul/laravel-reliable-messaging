@@ -1,6 +1,6 @@
 # Where the work stands
 
-Last updated: 2026-12-23 (**Phase 12 is in progress and uncommitted**; Phase 11 was accepted on 2026-12-22).
+Last updated: 2026-12-23 (**Phase 12 is in progress; the work so far is pushed**; Phase 11 was accepted on 2026-12-22).
 
 ## Done
 
@@ -18,12 +18,14 @@ Last updated: 2026-12-23 (**Phase 12 is in progress and uncommitted**; Phase 11 
 | 9: Circuit breaker and `outbox:status` | pushed (`15cc07e..0a8219c`, five commits, each passed `composer ci`) | [phase-09](reports/phase-09-report.md) |
 | 10: Observability and developer experience | pushed (`0a8219c..c359d6b`, nine commits, each passed `composer ci`), **waiting for review** | [phase-10](reports/phase-10-report.md) |
 
-## Phase 12 (in progress, uncommitted)
+## Phase 12 (in progress, pushed `8203ff0..672f46d`)
 
 Report: [phase-12](reports/phase-12-report.md). Read it first. Guides, `README.md`, `SECURITY.md`, the `Documentation` test suite and `scripts/fresh-install.sh` are written; `composer ci` passes on Guzzle 7 and 8 (2547 tests, 32 skipped), and the lowest dependencies pass.
 
 **Next**
-1. OD-26 is done: Guzzle 7 and 8 both work, and new Laravel 13 applications install the package once this is pushed.
+1. OD-26 is done: Guzzle 7 and 8 both work, and a new Laravel 13 application installs the package from GitHub (checked 2026-12-23).
+
+Running `composer ci` here needs free memory (7.6 GB in WSL, `/tmp` and the test databases are in RAM). When memory runs out, the concurrency tests time out or MySQL is killed (exit 137).
 2. Reconcile the specification with the P0 to P11 deviations (task 2).
 3. Before tagging: rerun the chaos, soak and failure suites, the security reviews of the release checklist, and the fresh install on the other PHP versions.
 4. `composer update` locally: the ignored lock file has advisories.
