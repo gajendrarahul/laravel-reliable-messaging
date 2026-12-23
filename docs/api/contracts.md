@@ -264,6 +264,7 @@ interface InboxProcessor
 |---|---|---|
 | `TransactionRunner` | Run LRM-owned transactions (isolation, timeouts, buffer events until commit) | `DbTransactionRunner` |
 | `EventPublisher` | Dispatch lifecycle events after commit | `LaravelEventPublisher`, `RecordingEventPublisher` (tests) |
+| `TransactionGuard` | Roll back and report a transaction that host code left open on LRM's connection | `DbTransactionGuard` |
 | `HostTransaction` | See whether the host has a transaction open, and run a callback after it commits | `DbHostTransaction` |
 | `DeliveryPlanner` | Decide where a message goes | `DbDeliveryPlanner` |
 | `EndpointRepository` | Store endpoints, read their subscriptions and encrypted signing secret | `DbEndpointRepository` |

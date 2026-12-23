@@ -7,7 +7,7 @@ LRM coordinates any number of worker processes, on any number of hosts, through 
 | ID | Invariant | Mechanism | Verified by (P4/P11 test) |
 |---|---|---|---|
 | C1 | A pending delivery is claimed by at most one worker at a time | `FOR UPDATE SKIP LOCKED` + `status` change inside the claim transaction | `ClaimExclusivityTest`: 8 OS processes × 2,000 deliveries, every id claimed exactly once per lease generation |
-| C2 | No network I/O happens while a row lock is held | The claim transaction commits before the pipeline starts. Begin-attempt is autocommit. This assumes no listener left a transaction open on the connection (I-99). | `HttpDeliverySuccessTest`: a transport that records `transactionLevel()` when it is called |
+| C2 | No network I/O happens while a row lock is held | The claim transaction commits before the pipeline starts. Begin-attempt is autocommit. A transaction that a listener left open is rolled back before the next stage (`TransactionGuard`). | `HttpDeliverySuccessTest`: a transport that records `transactionLevel()` when it is called; `ListenerLeavesTransactionOpenTest` |
 | C3 | A worker that lost its lease cannot change state | Every write is conditional on `lease_token` | `StaleWorkerTest`: lease forced to expire, recovered and re-claimed, then the old worker completes and 0 rows change |
 | C4 | Each attempt is recorded once | UNIQUE `(delivery_id, attempt_number)` + C3 | `AbandonedAttemptTest` |
 | C5 | Concurrent completions of sibling deliveries settle their message correctly | Message row `FOR UPDATE` in settle + READ COMMITTED | `SettleRaceTest`: 50-endpoint fan-out, 10 workers, the message ends `completed` |

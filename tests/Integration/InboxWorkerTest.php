@@ -8,11 +8,14 @@ use Gajendrarahul\ReliableMessaging\Application\Dispatch\StopSignal;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\WorkerOptions;
 use Gajendrarahul\ReliableMessaging\Application\Dispatch\WorkerSummary;
 use Gajendrarahul\ReliableMessaging\Application\Inbox\InboxWorker;
+use Gajendrarahul\ReliableMessaging\Contracts\EventPublisher;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\InboxMessage;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\ProcessingContext;
+use Gajendrarahul\ReliableMessaging\Events\Inbox\InboxMessageProcessed;
 use Gajendrarahul\ReliableMessaging\Events\Worker\WorkerStopping;
 use Gajendrarahul\ReliableMessaging\Tests\Support\Inbox\ScriptedProcessor;
 use Gajendrarahul\ReliableMessaging\Tests\Support\InboxTestCase;
+use Illuminate\Support\Facades\Event;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class InboxWorkerTest extends InboxTestCase
@@ -181,5 +184,25 @@ final class InboxWorkerTest extends InboxTestCase
         $this->work();
 
         self::assertSame([1, 2], $seen);
+    }
+
+    #[DataProvider('engines')]
+    public function test_a_listener_that_leaves_a_transaction_open_does_not_affect_the_next_message(string $server): void
+    {
+        $db = $this->processingDatabase($server);
+        $this->application()->forgetInstance(EventPublisher::class);
+        Event::listen(InboxMessageProcessed::class, static function () use ($db): void {
+            $db->beginTransaction();
+        });
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->insertInboxMessage($db, ['available_at' => sprintf('2026-01-01 00:00:%02d', $i), 'event_type' => 'a']);
+        }
+
+        $summary = $this->work();
+
+        self::assertSame(['processed' => 3], $summary->results);
+        self::assertSame(0, $db->transactionLevel());
+        self::assertSame(3, $db->table('inbox_messages')->where('status', 'processed')->where('attempt_count', 1)->count());
     }
 }

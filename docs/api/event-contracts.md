@@ -69,6 +69,8 @@ Every event is published once for each time it happens, after the transaction th
 
 A listener that throws does not change anything that committed and is not called twice: `ListenerExceptionIsolationTest`. The line `messaging.listener_failed` is logged.
 
+A synchronous listener must close every transaction it opens on LRM's connection. One it leaves open is rolled back, with what the listener wrote in it, and `messaging.transaction_leak` is logged as CRITICAL: `ListenerLeavesTransactionOpenTest`.
+
 **Toggle.** `observability.events.delivery_succeeded=false` stops `DeliverySucceeded` from being dispatched (the counters that mirror it are kept). Use it when a host has no listener and the volume matters.
 
 **Fields added in P10** (findings I-84, I-93): `DeliverySucceeded::endToEndSeconds` (seconds from recording to success), `DeliveryDeadLettered::failureClass`, `InboxMessageDeadLettered::failureClass` (how the last attempt failed) and `InboxMessageProcessed::source`. All four are nullable and last, so code that constructs these events keeps working.

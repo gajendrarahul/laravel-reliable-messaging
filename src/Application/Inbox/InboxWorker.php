@@ -18,6 +18,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\InboxRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantActivation;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantConnectionResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantDatabaseManager;
+use Gajendrarahul\ReliableMessaging\Contracts\TransactionGuard;
 use Gajendrarahul\ReliableMessaging\Contracts\WorkerDatabase;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimRequest;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\LeasedInboxMessage;
@@ -49,6 +50,7 @@ final class InboxWorker
         private readonly ClaimStrategyFactory $claims,
         /** Applies the inbox's own lock wait on MySQL, which host code in a processor inherits. */
         private readonly WorkerDatabase $database,
+        private readonly TransactionGuard $guard,
         private readonly TenantActivation $activation,
         private readonly TenantConnectionResolver $tenantConnections,
         private readonly TenantDatabaseManager $manager,
@@ -225,6 +227,7 @@ final class InboxWorker
      */
     private function serve(InboxWorkerRun $run, TenantContext $scope, ?array $only, array $exclude): int
     {
+        $this->guard->closeLeaked($scope, 'before_batch');
         $this->database->prepare($scope);
         $this->recoverIfDue($run, $scope, $only, $exclude);
 
@@ -243,6 +246,7 @@ final class InboxWorker
             }
 
             $this->process($run, $scope, $message);
+            $this->guard->closeLeaked($scope, 'inbox_message');
         }
 
         return count($batch->messages);

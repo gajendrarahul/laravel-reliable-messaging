@@ -16,6 +16,7 @@ use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Send;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Sign;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\Stage;
 use Gajendrarahul\ReliableMessaging\Contracts\MetricsRecorder;
+use Gajendrarahul\ReliableMessaging\Contracts\TransactionGuard;
 use Gajendrarahul\ReliableMessaging\Contracts\WorkerDatabase;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\LeasedDelivery;
 use Gajendrarahul\ReliableMessaging\Domain\Observability\MetricCatalog;
@@ -48,6 +49,7 @@ final class DeliveryPipeline
         Complete $complete,
         private readonly AttemptCompletion $completion,
         private readonly WorkerDatabase $database,
+        private readonly TransactionGuard $guard,
         private readonly LoggerInterface $logger,
         private readonly MetricsRecorder $metrics,
     ) {
@@ -72,6 +74,8 @@ final class DeliveryPipeline
         foreach ($this->stages as $stage) {
             try {
                 $report = $stage->handle($state);
+                // Some stages publish events. The next one must not write inside a listener's transaction.
+                $this->guard->closeLeaked($tenant, $stage::class);
             } catch (\Throwable $e) {
                 // Whether the last write happened is unknown, so nothing more is
                 // written. Lease recovery sorts it out.

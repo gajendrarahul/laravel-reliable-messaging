@@ -42,6 +42,7 @@
 | `messaging.internal_error` | ERROR | Pipeline exception (class, stage, ids; stack trace at DEBUG) |
 | `messaging.tenant.skipped` | ERROR | A tenant could not be served |
 | `messaging.listener_failed` | ERROR | Event listener exception |
+| `messaging.transaction_leak` | CRITICAL | Host code, usually an event listener, left a transaction open on LRM's connection. It was rolled back; `after` names the event class or the step that ran just before |
 | `messaging.wakeup_failed` | WARNING | A Redis wake-up could not be sent after a commit; the worker's poll covers it |
 | `messaging.tenant_connection_mismatch` | CRITICAL | A tenant's connection reached another tenant's database; the tenant is not served |
 | `messaging.tenant_deactivation_failed` | ERROR | A tenant's connection could not be released |

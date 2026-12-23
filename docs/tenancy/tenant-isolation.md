@@ -9,7 +9,7 @@
 | I3 | Lookups by id cannot cross tenants | Every by-id query includes `tenant_id`. API methods taking ids also take `TenantContext`. |
 | I4 | Idempotency is tenant-scoped | Unique keys start with `tenant_id` |
 | I5 | Operator commands do not affect other tenants by accident | Bulk commands in `shared`/`separate` mode require `--tenant=` or an explicit `--all-tenants` |
-| I6 | Worker context never leaks between items or tenants | `TenantScope` with `finally`, a transaction check around inbox processors (not after outbox deliveries or listeners, I-99), connection identity check |
+| I6 | Worker context never leaks between items or tenants | `TenantScope` with `finally`, a check for transactions left open by processors, listeners and other host code (`TransactionGuard`), connection identity check |
 | I7 | Inbound requests cannot pick a tenant through the payload | The tenant comes from routing data only (ACR-002) |
 | I8 | Secrets of one tenant can never sign another tenant's deliveries | The endpoint is loaded by `(id, tenant_id)` from the delivery's tenant. The signer receives only that endpoint's secrets. |
 | I9 | Events, logs and metrics do not mix tenants | Events carry `tenantId`. Logs include `tenant_id`. Metrics have **no** tenant label by default (cardinality), so per-tenant views come from logs or `outbox:status --tenant`. |

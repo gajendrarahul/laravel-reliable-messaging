@@ -13,6 +13,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\EventPublisher;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantActivation;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantConnectionResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantDatabaseManager;
+use Gajendrarahul\ReliableMessaging\Contracts\TransactionGuard;
 use Gajendrarahul\ReliableMessaging\Contracts\WakeupNotifier;
 use Gajendrarahul\ReliableMessaging\Contracts\WorkerDatabase;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimRequest;
@@ -47,6 +48,7 @@ final class OutboxWorker
         private readonly string $connectionName,
         private readonly ClaimStrategyFactory $claims,
         private readonly WorkerDatabase $database,
+        private readonly TransactionGuard $guard,
         private readonly TenantActivation $activation,
         private readonly TenantConnectionResolver $tenantConnections,
         private readonly TenantDatabaseManager $manager,
@@ -255,6 +257,7 @@ final class OutboxWorker
      */
     private function serve(WorkerRun $run, TenantContext $scope, ?array $only, array $exclude): int
     {
+        $this->guard->closeLeaked($scope, 'before_batch');
         $this->database->prepare($scope);
         $this->recoverIfDue($run, $scope, $only, $exclude);
 
@@ -277,6 +280,7 @@ final class OutboxWorker
             }
 
             $this->deliver($run, $scope, $delivery);
+            $this->guard->closeLeaked($scope, 'delivery');
         }
 
         return count($batch->deliveries);
@@ -303,6 +307,7 @@ final class OutboxWorker
 
             // The tenant could not be activated. Try its delivery again later.
             $this->skipped($run, $delivery->tenantId, $e);
+            $this->guard->closeLeaked($tenant, TenantSkipped::class);
             $this->deliveries->release($tenant, $delivery->id, $delivery->lease, $this->tenantBackoffSeconds, DeferReason::TenantUnavailable);
 
             return;

@@ -46,6 +46,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The lowest Guzzle versions are 7.19.1 and 8.8.1, which have no known security advisory. An application locked to an older one installs the package with `composer require ... -W`.
 - User guides in `docs/guides/`, whose code samples are run by the `Documentation` test suite.
 
+### Fixed
+
+- An event listener that left a database transaction open on the package's connection made the outbox worker send webhooks without recording them, so they were sent again. The transaction is now rolled back and logged as `messaging.transaction_leak`.
+
 ### Removed
 
 - Laravel 11 support, before the first release: its security support has ended and Composer refuses to install it by default.

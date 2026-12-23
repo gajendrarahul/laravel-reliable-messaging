@@ -74,6 +74,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantActivation;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantConnectionResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantContextResolver;
 use Gajendrarahul\ReliableMessaging\Contracts\Tenancy\TenantDatabaseManager;
+use Gajendrarahul\ReliableMessaging\Contracts\TransactionGuard;
 use Gajendrarahul\ReliableMessaging\Contracts\TransactionRunner;
 use Gajendrarahul\ReliableMessaging\Contracts\TransportDriver;
 use Gajendrarahul\ReliableMessaging\Contracts\WakeupNotifier;
@@ -105,6 +106,7 @@ use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Claiming\PostgresSki
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\CurrentDatabaseName;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbDeadlockDetector;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbHostTransaction;
+use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbTransactionGuard;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbTransactionRunner;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\DbWorkerDatabase;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Database\Dialect\SqlDialectFactory;
@@ -321,6 +323,10 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
         $this->app->singleton(Clock::class, SystemClock::class);
         $this->registerObservability();
 
+        $this->app->bind(TransactionGuard::class, static fn (Application $app): TransactionGuard => new DbTransactionGuard(
+            $app->make(DatabaseManager::class),
+            $app->make(StructuredLogger::class),
+        ));
         $this->app->bind(TransactionRunner::class, static function (Application $app): TransactionRunner {
             $settings = $app->make(Settings::class);
 
@@ -328,6 +334,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $app->make(DatabaseManager::class),
                 $app->make(SqlDialectFactory::class),
                 $app->make(EventPublisher::class),
+                $app->make(TransactionGuard::class),
                 $settings->pgsqlLockTimeout,
                 $settings->pgsqlStatementTimeout,
             );
@@ -580,6 +587,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                     $app->make(DbClaimStrategyFactory::class),
                     $settings->inboxMysqlLockWaitTimeout,
                 ),
+                $app->make(TransactionGuard::class),
                 $app->make(TenantActivation::class),
                 $app->make(TenantConnectionResolver::class),
                 $app->make(TenantDatabaseManager::class),
@@ -787,6 +795,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 new Complete($completion),
                 $completion,
                 $app->make(WorkerDatabase::class),
+                $app->make(TransactionGuard::class),
                 $logger,
                 $app->make(MetricsRecorder::class),
             );
@@ -831,6 +840,7 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 self::connectionName($app, $settings),
                 $app->make(ClaimStrategyFactory::class),
                 $app->make(WorkerDatabase::class),
+                $app->make(TransactionGuard::class),
                 $app->make(TenantActivation::class),
                 $app->make(TenantConnectionResolver::class),
                 $app->make(TenantDatabaseManager::class),

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Gajendrarahul\ReliableMessaging\Infrastructure\Database;
 
 use Gajendrarahul\ReliableMessaging\Contracts\EventPublisher;
+use Gajendrarahul\ReliableMessaging\Contracts\TransactionGuard;
 use Gajendrarahul\ReliableMessaging\Contracts\TransactionRunner;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\EventBuffer;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
@@ -18,6 +19,7 @@ final class DbTransactionRunner implements TransactionRunner
         private readonly ConnectionResolverInterface $connections,
         private readonly SqlDialectFactory $dialects,
         private readonly EventPublisher $events,
+        private readonly TransactionGuard $guard,
         private readonly int $lockTimeoutSeconds,
         private readonly int $statementTimeoutSeconds,
     ) {}
@@ -66,6 +68,8 @@ final class DbTransactionRunner implements TransactionRunner
 
         foreach ($buffer->release() as $event) {
             $this->events->publish($event);
+            // None was open when this started, so an open one is a listener's.
+            $this->guard->closeLeaked($tenant, $event::class);
         }
 
         return $result;
