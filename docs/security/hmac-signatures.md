@@ -2,7 +2,7 @@
 
 ## Scheme: `standard_webhooks_v1`
 
-LRM signs outbound webhooks and verifies inbound ones using the format of the *Standard Webhooks* specification. **P7 must validate the implementation against that specification's published test vectors before release.** Until that validation is done, "compatible" is a design intent, not a verified claim.
+LRM signs outbound webhooks and verifies inbound ones using the format of the *Standard Webhooks* specification. The specification publishes no fixed secret and signature pair, so there are no official vectors to run. P7 checked the implementation with inputs from the specification and its reference tests, against signatures computed independently from its formula (I-56). The reference library itself was not run.
 
 ### Secret format
 
@@ -27,16 +27,16 @@ Multiple signatures are separated by single spaces. The current secret's signatu
 
 ## Outbound signing (P5 basic, P7 rotation)
 
-1. Before signing, the pipeline loads the endpoint's `secret_encrypted` (and `previous_secret_encrypted` if `previous_secret_expires_at > now`) and decrypts it with `SecretCipher`. On a decryption failure: configuration failure `secret_decrypt_failed`, which dead-letters.
+1. Before signing, the pipeline loads the endpoint's `secret_encrypted` (and `previous_secret_encrypted` if `previous_secret_expires_at > now`) and decrypts it with `SecretCipher`. On a decryption failure: configuration failure `secret_decrypt_failed`, which dead-letters. This holds for either secret: if the previous one cannot be decrypted during an overlap, nothing is sent (I-63). The database clock decides whether the overlap has ended.
 2. `SignatureSigner::sign(messageId, timestamp, body, [current, previous?])`.
 3. Plaintext secrets exist only in local variables for the duration of the signing call. They are never stored on objects that outlive the request, never logged, and never put in exceptions. `SigningSecret` is a value object whose `__toString`, `__debugInfo` and `jsonSerialize` return `"[redacted]"`.
 
 ## Inbound verification
 
 `StandardWebhooksVerifier::verify()`:
-1. Requires the headers `webhook-id`, `webhook-timestamp`, `webhook-signature`, otherwise `missing_headers`.
+1. Requires the headers `webhook-id`, `webhook-timestamp`, `webhook-signature`, otherwise `missing_headers`. A `webhook-id` that is not visible ASCII, is longer than 255 characters or contains a ".", or a `webhook-signature` header over 2 KiB, is `malformed` (I-61).
 2. The timestamp must be an integer and `abs(now − ts) ≤ security.signature_tolerance_seconds`, otherwise `timestamp_out_of_tolerance`.
-3. Compute the expected signature for **each** configured secret (rotation). Parse the header into `v1,` entries and ignore unknown versions.
+3. Compute the expected signature for **each** configured secret (rotation). Parse the header into `v1,` entries and ignore unknown versions. Only the first 16 entries are read.
 4. Accept if any pair matches by `hash_equals`. Otherwise `bad_signature`.
 5. It returns `externalId = webhook-id` and `signedAt = ts`.
 
@@ -44,11 +44,11 @@ Secrets for a `(source, tenant)` pair come from `InboundSecretProvider` (default
 
 ## Alternative schemes
 
-Hosts receiving from providers with their own schemes implement `InboundSignatureVerifier` (for example the provider's own HMAC header format) and reference the class in the source's `verifier` key. The same rules apply: constant-time comparison, a timestamp tolerance if the scheme has timestamps, no throwing on malformed input. P12 documentation gives one worked example, and no provider-specific verifiers ship in v1.0.
+Hosts receiving from providers with their own schemes implement `InboundSignatureVerifier` (for example the provider's own HMAC header format) and reference the class in the source's `verifier` key. The same rules apply: constant-time comparison, a timestamp tolerance if the scheme has timestamps, no throwing on malformed input. The [receiving guide](../guides/receiving-webhooks.md) has a worked example, and no provider-specific verifiers ship in v1.0.
 
 ## Verification
 
-- `StandardWebhooksVectorsTest`: published vectors (sign and verify).
-- `SignatureRoundTripTest`: the outbound signer and the inbound verifier interoperate.
+- `StandardWebhooksVectorsTest`: the vectors described above (sign, verify, reject a changed one).
+- `VerifierTest`: a request signed by the outbound signer is accepted, and every rejection reason. `SignerTest`: an independent receiver accepts the signer's output and rejects any change.
 - `RotationDualSignatureTest`: during overlap, two signatures. After expiry, one. A receiver with only the old secret validates during the overlap.
 - `ConstantTimeRuleTest`: a static scan forbids `==`/`===` on variables named `*signature*` in `src/Infrastructure/Security`.

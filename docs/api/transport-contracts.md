@@ -85,6 +85,8 @@ webhook-event-type: {event_type}
 
 ## Guzzle implementation constraints (P5)
 
+Guzzle 7 and 8 are both supported (OD-26). Their exceptions differ, so the curl error number and the timings are read from the transfer statistics, which both provide.
+
 | Option | Value | Why |
 |---|---|---|
 | `allow_redirects` | `false` | SSRF (a redirect could point at an internal host) |
@@ -93,14 +95,15 @@ webhook-event-type: {event_type}
 | `curl` → `CURLOPT_RESOLVE` | `["{host}:{port}:{ip1},{ip2}"]` | DNS pinning (ADR-018) |
 | `protocols` (the driver also checks the scheme itself) | HTTPS only (HTTP if insecure is allowed) | Blocks `file://`, `gopher://` and similar |
 | `handler` | The curl handler, always | Guzzle's stream handler ignores curl options, so pinning would silently not apply. **Do not set `stream`**: it switches to that handler. |
+| `on_headers` | Keeps the response | The status is known even when the body is cut off |
 | `sink` | A buffer that keeps the excerpt and ends the transfer at the limit | Response size limit, with bounded memory |
 | `curl` → `CURLOPT_FRESH_CONNECT` / `CURLOPT_FORBID_REUSE` | `true` | No attempt reuses a connection opened for an earlier address check |
 | `decode_content` | `false`, with `Accept-Encoding: identity` | A compressed body cannot expand past the limit |
 | `expect`, `cookies` | `false` | One round trip, no state between requests |
 | `http_errors` | `false` | Status handled by the classifier |
-| `on_stats` | Captures the primary IP | Assert that the connection went to a pinned IP. A mismatch gives `blocked`/`ssrf_pin_mismatch`, a security failure. |
+| `on_stats` | Captures the curl error number, the connection timing and the primary IP | Assert that the connection went to a pinned IP. A mismatch gives `blocked`/`ssrf_pin_mismatch`, a security failure. |
 
-When an HTTP proxy is configured, `CURLOPT_RESOLVE` does not constrain the proxy's own resolution. In that case SSRF protection is the proxy's responsibility. `messaging:health` reports WARNING `ssrf_delegated_to_proxy`, and the docs say so.
+When an HTTP proxy is configured, `CURLOPT_RESOLVE` does not constrain the proxy's own resolution. In that case SSRF protection is the proxy's responsibility. `messaging:health` reports the WARNING `security.proxy`, and the docs say so.
 
 ## Future transports
 

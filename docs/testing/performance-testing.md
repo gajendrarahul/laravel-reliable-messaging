@@ -36,7 +36,7 @@ Durability settings stay at production defaults (`synchronous_commit=on`, `innod
 
 ## Procedure
 
-1. `make bench-env` brings up pinned container versions (digests recorded).
+1. `docker compose -f docker-compose.test.yml up -d --wait` brings up the pinned container versions, and `scripts/bench-all.sh` runs every scenario that has a harness (see `benchmarks/README.md`, also for what differs from this plan).
 2. Warm-up of 60 s, then a 5-minute measurement window. Repeat 3 times and report the median plus min and max.
 3. Capture `EXPLAIN` plans for the claim, recovery and DLQ queries before and after each run, and store them with the results.
 4. Raw CSV, environment JSON, and git SHA are committed together.

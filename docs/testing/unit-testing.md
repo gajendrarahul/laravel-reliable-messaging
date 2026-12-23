@@ -16,18 +16,18 @@ Unit tests cover the Domain and the Application layers with contracts faked. The
 | `CircuitTransitions` | `CircuitTransitionsTest` | Every transition row, cooldown sequence, ignored outcomes |
 | `IpRangePolicy` | `IpRangePolicyTest` | Every blocked range boundary; IPv4-mapped, NAT64 and 6to4 unwrapping; allowlist precedence; metadata cannot be allowlisted |
 | `UrlPolicy` | `UrlPolicyTest` | Userinfo, fragment, scheme, port, IDNA, integer and octal IPv4 forms |
-| `HmacSha256Signer` | `SignerTest` + vectors | Published vectors; multiple secrets; secret decoding errors |
+| `HmacSha256Signer` | `SignerTest` + vectors | Vectors (I-56); multiple secrets; secret decoding errors |
 | `StandardWebhooksVerifier` | `VerifierTest` | Each rejection reason; multiple secrets; unknown versions ignored; constant-time path |
 | `Redactor` | `RedactorTest` | Each rule; base64 and hex secret forms; truncation; control characters |
 | `JsonMessageSerializer` | `SerializerTest` | Canonical flags; depth limit; envelope byte stability (golden files); `data` spliced verbatim |
 | `PayloadPolicy` | `PayloadPolicyTest` | Size limit exactly at, over and under the limit |
-| `ConfigValidator` | `ConfigValidatorTest` | Lease constraint; ranges; forbidden overrides; unknown keys warn |
-| `TenantScope` | `TenantScopeTest` | `deactivate` runs on exceptions; nested use rejected |
-| `DeliveryPipeline` stages | `*StageTest` | Each stage with fakes: endpoint gates, circuit decisions, begin-attempt lost, stale completion, internal error path |
+| `ConfigValidator` | `ConfigValidatorCircuitTest`, `…DatabaseTest`, `…EndpointTest`, `…HttpTest`, `…InboxTest`, `…SecurityTest`, `StatusOverrideValidationTest` | Lease constraint; ranges; forbidden overrides. Unknown keys are ignored without a warning |
+| `TenantScope` | `TenantScopeTest` | `deactivate` runs on exceptions; connections are closed beyond the limit |
+| `DeliveryPipeline` stages | `PipelineStageOrderTest`, `EndpointGateTest` | The order of the stages; the endpoint gate. The other stages are tested against real databases (`BeginAttemptTest`, `CompleteTest`, `CircuitOpenDefersTest`, `InternalErrorTest`) |
 | `MessagingFake` | `MessagingFakeTest` | Assertions pass and fail correctly |
 
 ## Conventions
 
 - One behavior per test method, named `test_<behavior>_<condition>`.
-- No mocks of value objects. Fakes for contracts (`FakeTransport`, `InMemoryRepositories` are **not** used for SQL behavior. They are used only to test pipeline orchestration).
-- Golden files for envelopes and signatures live in `tests/Fixtures/golden/`. Changing one requires a CHANGELOG entry, because the change is visible on the wire.
+- No mocks of value objects. Fakes for contracts (such as `FakeTransport`) are **not** used for SQL behavior, and there are no in-memory repositories.
+- Golden files for envelopes live in `tests/Fixtures/envelope/`, and the signature vectors in `tests/Fixtures/standard-webhooks-vectors.json`. Changing one requires a CHANGELOG entry, because the change is visible on the wire.

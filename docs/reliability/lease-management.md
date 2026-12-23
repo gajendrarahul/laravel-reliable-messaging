@@ -18,12 +18,12 @@ A lease is LRM's unit of ownership. Row locks are held only for the milliseconds
 effective_connect + effective_timeout + lease_safety_margin ≤ lease_seconds
 ```
 - It is validated globally at boot and per endpoint when the endpoint is saved ([concurrency-model](../architecture/concurrency-model.md#lease-timing)).
-- **Runtime clamp:** if configuration changed after an endpoint was saved (for example `lease_seconds` was lowered), the pipeline clamps `timeout = lease_seconds − margin − connect` (minimum 1 s) and logs a WARNING `endpoint_timeout_clamped` once per endpoint per worker. This guarantees that a lease cannot expire during I/O because of configuration drift.
+- **Runtime clamp:** if configuration changed after an endpoint was saved (for example `lease_seconds` was lowered), the pipeline clamps `timeout = lease_seconds − margin − connect` (minimum 1 s) and logs a WARNING `messaging.endpoint.timeout_clamped` once per endpoint per worker. This guarantees that a lease cannot expire during I/O because of configuration drift.
 - Database time decides expiry and worker time decides I/O timeouts. Clock skew between the worker and the database does not matter, because both intervals are relative: the worker times out by its own monotonic clock well before the database-time lease expires, provided the margin (30 s) exceeds any plausible stall between begin-attempt and the start of I/O.
 
 ## Inbox leases
 
-`inbox.lease_seconds` (default 300) bounds the processor's runtime. While a processor runs, T8 holds a `FOR UPDATE` lock on the inbox row, and recovery's `SKIP LOCKED` skips that row even if the lease has expired. A **live** slow processor is therefore never double-processed. The lease only matters when the worker died. Then its connection closed, the database rolled back T8 and released the lock, and recovery proceeds. Processors that legitimately take longer than the lease still complete correctly. They only delay recovery of genuinely crashed peers. LRM logs a WARNING `inbox_lease_exceeded` when a processor finishes after its lease expired.
+`inbox.lease_seconds` (default 300) bounds the processor's runtime. While a processor runs, T8 holds a `FOR UPDATE` lock on the inbox row, and recovery's `SKIP LOCKED` skips that row even if the lease has expired. A **live** slow processor is therefore never double-processed. The lease only matters when the worker died. Then its connection closed, the database rolled back T8 and released the lock, and recovery proceeds. Processors that legitimately take longer than the lease still complete correctly. They only delay recovery of genuinely crashed peers. LRM logs a WARNING `messaging.inbox.lease_exceeded` when a processor finishes after its lease expired.
 
 ## Lease expiration and recovery
 
@@ -62,7 +62,7 @@ sequenceDiagram
 
 ## Verification
 
-- `LeaseRenewalTest`: begin-attempt renews the lease. Advancing database time past the original expiry but before the renewed one leaves recovery with nothing to do.
+- `BeginAttemptTest`: begin-attempt renews the lease, so recovery leaves the delivery alone. `LeaseClampTest`: the runtime clamp.
 - `StaleWorkerTest`, `AbandonedAttemptTest` ([concurrency-model](../architecture/concurrency-model.md)).
 - `InboxLiveSlowProcessorTest`: a processor sleeps past `lease_seconds` while recovery runs concurrently. Assert no second processing and exactly one `processed` attempt.
 - Time control in integration tests: LRM statements use database time, so tests move time by rewriting the rows' `lease_expires_at` / `available_at` into the past instead of mocking clocks (documented in [integration-testing](../testing/integration-testing.md)).

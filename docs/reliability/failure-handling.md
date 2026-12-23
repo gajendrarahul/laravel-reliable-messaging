@@ -38,11 +38,15 @@
 | `endpoint_archived` | n/a (cancellation, no attempt) | The endpoint was archived |
 | `internal_error` | transient | Unexpected exception inside LRM's pipeline (a bug). Counted as an attempt. |
 | `lease_expired` | transient | Recovery of a started attempt (`abandoned`) |
-| `deferral_expired` | permanent | Only if OD-04 is accepted |
+| `deferral_expired` | permanent | Not built. Only if OD-04 is accepted |
 | `processor_exception` | transient | Inbox processor threw a generic throwable |
 | `processor_permanent` | permanent | `PermanentProcessingFailure` |
 | `db_deadlock` | transient | Inbox T8 deadlock or serialization failure |
-| `no_processor` | permanent | Inbox has no processor and the policy is `dead_letter` |
+| `invalid_payload` | permanent | The stored inbox payload cannot be read |
+| `transaction_leak` | configuration | An inbox processor left its transaction open, or closed it |
+| `no_processor` | configuration | Inbox has no processor and the policy is `dead_letter` |
+
+The enum `Domain\Transport\FailureCode` holds the codes a delivery attempt can end with. `internal_error`, `lease_expired`, `endpoint_archived` and the inbox codes are set by the code that handles those cases and are not in it.
 
 Classification overrides: `retry.status_overrides` (for example `['409' => 'transient']`) lets operators reclassify **status codes only**. Security and configuration codes cannot be overridden to transient, and `ConfigValidator` rejects an attempt to do so.
 
@@ -58,5 +62,5 @@ Classification overrides: `retry.status_overrides` (for example `['409' => 'tran
 ## Verification
 
 - `ResponseClassifierTest`: every row of the catalog, plus 100–599 sweeps to prove every status maps to exactly one class.
-- `OverrideValidationTest`: forbidden overrides are rejected at boot.
+- `StatusOverrideValidationTest`: forbidden overrides are rejected at boot.
 - `InternalErrorTest`: inject an exception in `LoadDeliveryContext` (before begin-attempt) and in `BuildRequest` (after it). Assert both are recorded as `internal_error` attempts, both end dead-lettered after `max_attempts`, and the worker keeps running.

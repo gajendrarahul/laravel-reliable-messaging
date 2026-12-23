@@ -38,7 +38,7 @@ None.
 3. `recordOutcome` inside T4, between the delivery update and settle (the lock order), with no write on a healthy success.
 4. Deferral: `release(defer = next_probe_at − now + jitter(0..5))`, `deferral_count + 1`, the `DeliveryDeferred` event.
 5. A missing breaker row is upserted.
-6. `outbox:status`: queries per [artisan-commands](../api/artisan-commands.md#outboxstatus-p9), the JSON output schema, and the MySQL estimate behavior.
+6. `outbox:status`: queries per [artisan-commands](../api/artisan-commands.md#outboxstatus-p9-done), the JSON output schema, and the MySQL estimate behavior.
 7. OD-04 only if the user approves it. Otherwise the status and health report deferred age only.
 
 ## 11. Unit tests

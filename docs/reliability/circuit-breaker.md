@@ -40,11 +40,14 @@ UPDATE outbox_circuit_breakers
  WHERE endpoint_id = ? AND tenant_id = ?
    AND ( (state='open' AND next_probe_at <= db_now())
       OR (state='half_open' AND probe_expires_at < db_now()) );
--- 1 row → AllowProbe(:new)   0 rows → Defer(max(5, next_probe_at|probe_expires_at − db_now()))
+-- 1 row → AllowProbe(:new)   0 rows → read again: open → Defer(max(1, next_probe_at − db_now())), half_open → Defer(max(5, probe_expires_at − db_now()))
 ```
 
 **Record outcome** (inside T4, after the delivery update, before settle):
-| Decision held | Outcome | SQL guard | Writes |
+
+A success on a circuit that `acquire` saw closed and without failures stops here: no read, no write (I-73). Otherwise the row is read with `FOR UPDATE`, the pure `CircuitTransitions` decides, and at most one UPDATE stores the result (I-74). The condition column is checked on the locked row, not in the UPDATE.
+
+| Decision held | Outcome | Condition | Writes |
 |---|---|---|---|
 | Allow | success | `state='closed' AND consecutive_failures > 0` | failures=0, last_success_at. **No write when already 0**, so a healthy endpoint does no breaker writes. |
 | Allow | counted failure | `state='closed'` | failures+1, last_failure_at. If it reaches the threshold: state=open, opened_at, trips=1, next_probe_at |
@@ -59,7 +62,7 @@ UPDATE outbox_circuit_breakers
 
 **Thresholds:** `failure_threshold = 5`, `open_seconds = 60`, `max_open_seconds = 900`, `probe_lease_seconds = delivery.lease_seconds`. Cooldown sequence: 60, 120, 240, 480, then 900 s.
 
-**Deferral target:** a deferred delivery gets `available_at = next_probe_at` (open) or `db_now() + max(5, remaining probe lease)` (half-open). Many deliveries deferred to the same `next_probe_at` all become eligible together. Most of them then defer again cheaply (a read plus a release), and only one probes. To spread this, each deferral adds a jitter of `random(0, 5)` seconds.
+**Deferral target:** a deferred delivery gets `available_at = next_probe_at`, at least 1 s away (open), or `db_now() + max(5, remaining probe lease)` (half-open). Many deliveries deferred to the same `next_probe_at` all become eligible together. Most of them then defer again cheaply (a read plus a release), and only one probes. To spread this, each deferral adds a jitter of `random(0, 5)` seconds.
 
 **Disabled breaker:** `circuit_breaker.enabled = false` makes `acquire` always return Allow and `recordOutcome` do nothing (for diagnostics only, and health reports WARNING).
 
@@ -73,8 +76,8 @@ UPDATE outbox_circuit_breakers
 
 - `CircuitTransitionsTest` (pure): every row above.
 - `ProbeExclusivityTest`: 16 processes race to acquire on an open circuit past `next_probe_at`. Exactly 1 AllowProbe.
-- `DeferralNoAttemptTest`: 100 deliveries to a dead endpoint. After the circuit opens, only probe deliveries have attempt_count > their pre-open values.
-- `HealthyEndpointNoWritesTest`: 1,000 successful deliveries produce 0 UPDATEs on `outbox_circuit_breakers` (query log).
+- `CircuitOpenDefersTest`: an open circuit defers without sending and without using an attempt.
+- `HealthyEndpointNoWritesTest`: successful deliveries produce 0 UPDATEs on `outbox_circuit_breakers` (query log).
 
 ## Implementation notes (P9)
 

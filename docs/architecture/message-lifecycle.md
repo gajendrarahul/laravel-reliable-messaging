@@ -41,6 +41,7 @@ stateDiagram-v2
     in_flight --> pending: lease expired, attempt started, attempts remain (T6, abandoned)
     in_flight --> dead_lettered: lease expired, attempt started, attempts exhausted (T6)
     pending --> cancelled: endpoint archived (archive txn)
+    in_flight --> cancelled: endpoint found archived before the attempt begins
     dead_lettered --> pending: operator replay (T10)
     dead_lettered --> cancelled: operator discard (T10)
     delivered --> [*]
@@ -59,7 +60,8 @@ stateDiagram-v2
 | recover unstarted | `status='in_flight' AND lease_expires_at<db_now() AND attempt_started_at IS NULL` (SKIP LOCKED) | Same as release. Emits `DeliveryLeaseExpired`. |
 | recover abandoned | `status='in_flight' AND lease_expires_at<db_now() AND attempt_started_at IS NOT NULL` (SKIP LOCKED) | INSERT attempt `abandoned` (number = `attempt_count`, class transient, `worker_id = leased_by`), then retry or dead-letter per RetryPolicy. Breaker is **not** updated (the cause is unknown). Settle. |
 | cancel on archive | `endpoint_id=? AND status='pending'` | `status='cancelled'`, `cancelled_at`. Rows that are `in_flight` finish normally. A later retry of them sees the archived endpoint and cancels. Settle. |
-| replay | `status='dead_lettered'` + filters | `status='pending'`, `available_at = db_now() + spread offset`, `max_attempts = attempt_count + budget`, `replay_count+1`, `dead_lettered_at=NULL`. Audit row. Settle. |
+| cancel when found archived | `id=? AND lease_token=? AND status='in_flight' AND attempt_started_at IS NULL` | `status='cancelled'`, `cancelled_at`, lease NULL. No attempt row. Settle. |
+| replay | `status='dead_lettered'` + filters; the endpoint is not archived | `status='pending'`, `available_at = db_now() + spread offset`, `max_attempts = attempt_count + budget`, `replay_count+1`, `dead_lettered_at=NULL`. Audit row. Settle. |
 | discard | `status='dead_lettered'` + filters | `status='cancelled'`, `cancelled_at`. Audit row. Settle. |
 
 **Endpoint archived or disabled at send time.** The pipeline loads the endpoint after claiming. If `archived_at IS NOT NULL`, the delivery goes to `cancelled` (failure code `endpoint_archived`, no attempt recorded, settle). If `enabled = false`, it is deferred by `delivery.endpoint_disabled_defer_seconds` (no attempt consumed).
@@ -78,8 +80,10 @@ stateDiagram-v2
     processing --> skipped: no processor & policy=skip (T8)
     processing --> pending: transient failure, attempts remain (T9)
     processing --> dead_lettered: permanent failure / exhausted / no processor & policy=dead_letter (T9)
-    processing --> pending: lease expired (recovery)
+    processing --> pending: lease expired, attempts remain (recovery)
+    processing --> dead_lettered: lease expired, attempts exhausted (recovery)
     dead_lettered --> pending: operator replay
+    dead_lettered --> skipped: operator discard
     processed --> [*]
     skipped --> [*]
 ```

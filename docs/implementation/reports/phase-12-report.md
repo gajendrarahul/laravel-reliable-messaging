@@ -44,6 +44,7 @@ The Prometheus adapter runs against a stand-in for `promphp/prometheus_client_ph
 2. An application with an inbox source whose secret is empty does not boot, `composer install` included. This is the intended check; the guides say so.
 3. A configuration section with keys left out is refused, so the guides show whole sections.
 4. The `EndpointChanges` docblock shows `new EndpointChanges`, but the constructor is private. The guide uses `EndpointChanges::none()`; the docblock is not fixed.
+5. **I-99, not fixed:** the specification promises a check for open transactions after every item, and the outbox worker has none. A synchronous listener that leaves a transaction open makes the worker send webhooks it cannot record. Reproduced on both engines.
 
 ## Acceptance criteria
 
@@ -51,7 +52,7 @@ The Prometheus adapter runs against a stand-in for `promphp/prometheus_client_ph
 |---|---|
 | Release checklist complete | **No** (below) |
 | Fresh-install test green on the matrix | **Partly**: PHP 8.3 with Laravel 12 and PHP 8.4 with Laravel 13 pass; other PHP versions not run |
-| Docs match the behavior | The new guides are tested. **The specification has not been reconciled with the P0–P11 deviations (task 2)** |
+| Docs match the behavior | The new guides are tested. The specification was compared with the code and corrected (task 2, I-98). It describes one open bug, I-99 |
 
 ### Release checklist
 
@@ -70,7 +71,7 @@ The Prometheus adapter runs against a stand-in for `promphp/prometheus_client_ph
 | Benchmarks on the reference environment | No |
 | README guarantees, receiver guide against the real signer, CHANGELOG | Done |
 | SECURITY.md contact | **Missing** |
-| Docs reconciled | **Not done** |
+| Docs reconciled | Done, 2026-12-23 (I-98) |
 | Threat model, SSRF vector and Standard Webhooks reviews | Not done |
 | Version, tag, Packagist, release notes | Not started; each needs approval |
 
@@ -86,6 +87,6 @@ CI's "stable" jobs now resolve Guzzle 8 with Laravel 13; CI has not run on this 
 
 ## Remaining work
 
-The maintainer's decision on the security contact, reconciling the specification, the long runs, the three security reviews, the fresh install on the other PHP versions, then the release candidate.
+The maintainer's decision on the security contact and on I-99, the long runs, the three security reviews, the fresh install on the other PHP versions, then the release candidate.
 
 ## Ready for review: no

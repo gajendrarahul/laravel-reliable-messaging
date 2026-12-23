@@ -8,7 +8,9 @@ Certified: MySQL 8.4 LTS and the current 9.x Innovation release. Hard floor: 8.0
 1. `SELECT VERSION()`. Refuse if the string contains `MariaDB` or the version is < 8.0.1. Mark certified for 8.4.x and ≥ 9.0.
 2. `SELECT @@log_bin, @@binlog_format`. Refuse if `log_bin = 1` and `binlog_format <> 'ROW'`, because statements with `SKIP LOCKED` are unsafe for statement-based replication.
 3. `SELECT @@innodb_lock_wait_timeout`. Warn if it is > 60. LRM sets `SET SESSION innodb_lock_wait_timeout` only for its own worker connections (`reliable-messaging.database.mysql.lock_wait_timeout`, default 5).
-4. Check that the PDO attribute `PDO::MYSQL_ATTR_FOUND_ROWS` is **not** set, or record whether it is set (see "Affected rows" below).
+4. Refuse a read-only server (`@@read_only`, `@@super_read_only`) and a database without the claim indexes (`information_schema.STATISTICS`).
+
+`PDO::MYSQL_ATTR_FOUND_ROWS` is not checked: LRM works the same with and without it (I-18, see "Affected rows" below).
 
 Refusing means `outbox:work`, `inbox:work` and `outbox:recover-expired` exit with code 3. `messaging:health` reports CRITICAL. **There is no fallback claiming implementation.**
 
@@ -55,7 +57,7 @@ INSERT INTO outbox_messages (...) VALUES (...)
 ON DUPLICATE KEY UPDATE id = id;
 ```
 - **Not `INSERT IGNORE`**: it downgrades *all* errors (including truncation and CHECK violations) to warnings.
-- Detection: `ROW_COUNT()` returns 1 for an insert and 0 for "duplicate, nothing changed" (without `CLIENT_FOUND_ROWS`). With `CLIENT_FOUND_ROWS`, a duplicate returns 1, which is ambiguous. LRM therefore does not rely on the row count. After the statement it runs `SELECT id, payload_hash … WHERE tenant_id=? AND producer=? AND idempotency_key=?` and compares the returned `id` with the generated id. That is unambiguous on both engines.
+- Detection: `ROW_COUNT()` returns 1 for an insert and 0 for "duplicate, nothing changed" (without `CLIENT_FOUND_ROWS`). With `CLIENT_FOUND_ROWS`, a duplicate returns 1, which is ambiguous. LRM therefore does not rely on the row count. After the statement it runs `SELECT id, payload_hash … WHERE tenant_id=? AND producer=? AND idempotency_key=? FOR SHARE` and compares the returned `id` with the generated id. That is unambiguous. The read is a locking one because under REPEATABLE READ a plain SELECT cannot see a key that was committed after the host's transaction took its snapshot (I-20). A message without a key needs no SELECT.
 - `ON DUPLICATE KEY` takes an exclusive lock on the existing row. If two host transactions record the same key at the same time, the second one waits for the first to finish. This is correct and bounded by the host's transaction.
 
 ## Inbox ingest
@@ -70,7 +72,7 @@ Followed by a SELECT on the unique key to obtain the stored id. A duplicate is d
 
 ## Affected rows (conditional updates)
 
-By default, PDO MySQL reports *changed* rows. Every LRM conditional update changes at least `updated_at` and either `status` or a lease column. A matched row is therefore always a changed row, and "0 affected" reliably means "not matched / lost ownership". This holds whether or not `MYSQL_ATTR_FOUND_ROWS` is enabled. **Rule for implementers:** every conditional UPDATE must set `updated_at = UTC_TIMESTAMP(6)` so this invariant holds. P1 adds a static test that scans the repository SQL for it.
+By default, PDO MySQL reports *changed* rows. Every LRM conditional update changes at least `updated_at` and either `status` or a lease column. A matched row is therefore always a changed row, and "0 affected" reliably means "not matched / lost ownership". This holds whether or not `MYSQL_ATTR_FOUND_ROWS` is enabled. **Rule for implementers:** every conditional UPDATE must set `updated_at = UTC_TIMESTAMP(6)` so this invariant holds. `ConditionalUpdateRuleTest` scans the repository SQL for it.
 
 ## Types
 

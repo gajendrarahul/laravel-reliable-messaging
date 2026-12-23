@@ -62,7 +62,7 @@ New tests: unit `CircuitTransitionsTest` (every row of the doc's tables), `Coold
 
 ## Deviations and decisions
 
-- I-71 to I-77 in [consistency-review](../architecture/consistency-review.md): `recordOutcome` takes the failure code and returns a `CircuitChange`; deferral targets; the zero-write rule; a locking read instead of one guarded UPDATE for failures; where `CircuitHalfOpened` is published; the deferred age; the MySQL estimate.
+- I-71 to I-77 in [consistency-review](../../architecture/consistency-review.md): `recordOutcome` takes the failure code and returns a `CircuitChange`; deferral targets; the zero-write rule; a locking read instead of one guarded UPDATE for failures; where `CircuitHalfOpened` is published; the deferred age; the MySQL estimate.
 - The state machine lives in `Domain/Circuit` next to the existing `CircuitDecision`, not in `Domain/CircuitBreaker` as the file table in phase-09 §9 says. Nothing else depends on the folder name.
 - OD-22: `--metrics` is refused until Phase 10. **Pending review.**
 - **OD-04 is not built**, because it is not confirmed: deferral is unbounded, and `outbox:status` reports the deferred age. The maintainer decides whether to add `delivery.max_deferral_seconds` and `deferral_expired`.

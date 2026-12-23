@@ -110,6 +110,10 @@ interface MessageClaimStrategy
     public function claim(TenantContext $t, ClaimTarget $target, ClaimRequest $request): ClaimBatch;
     /** T6 selection: rows with expired leases, locked with SKIP LOCKED, inside the caller's transaction. */
     public function lockExpired(TenantContext $t, ClaimTarget $target, int $limit, ?array $tenants = null, array $excludeTenants = []): array;
+    /** T2 for the inbox. The same rules as claim(). */
+    public function claimInbox(TenantContext $t, ClaimRequest $request): InboxClaimBatch;
+    /** T6 selection for the inbox. The same rules as lockExpired(). */
+    public function lockExpiredInbox(TenantContext $t, int $limit, ?array $tenants = null, array $excludeTenants = []): array;
 }
 
 interface ClaimStrategyFactory
@@ -118,7 +122,7 @@ interface ClaimStrategyFactory
     public function for(TenantContext $t): MessageClaimStrategy;
 }
 ```
-`ClaimRequest`: `batchSize` (1..500), `leaseSeconds`, `workerId`, `?list<string> tenants` (shared-mode pinning), `list<string> excludeTenants`.
+`ClaimRequest`: `batchSize` (1..500), `leaseSeconds`, `workerId`, `?list<string> tenants` (shared-mode pinning), `list<string> excludeTenants`, `?list<string> sources` (inbox only; null = every source).
 `ClaimBatch`: `lease`, `list<LeasedDelivery>`.
 Errors: `UnsupportedDatabase` from the factory when no strategy supports the detected capabilities. **There is no fallback strategy.**
 
@@ -131,14 +135,14 @@ See [transport-contracts](transport-contracts.md). It never throws for delivery 
 ```php
 interface MessageSerializer
 {
-    /** Canonical JSON (JSON_THROW_ON_ERROR|UNESCAPED_SLASHES|UNESCAPED_UNICODE|PRESERVE_ZERO_FRACTION), depth ≤ 64. @throws InvalidPayload */
-    public function serializePayload(array $payload): string;
+    /** Canonical JSON (JSON_THROW_ON_ERROR|UNESCAPED_SLASHES|UNESCAPED_UNICODE|PRESERVE_ZERO_FRACTION), depth ≤ 64. $field names the value in the error.
+     *  @throws InvalidOutboxableEvent (not an object, too deep, not encodable) */
+    public function serializePayload(array $payload, string $field = 'payload'): string;
     /** Deterministic envelope bytes from stored data; identical across retries. */
     public function envelope(MessageRecord $message): string;
-    /** @return array<string,mixed> @throws InvalidPayload (not JSON object, depth, invalid UTF-8) */
-    public function decodeInbound(string $body, int $maxDepth = 64): array;
 }
 ```
+Inbound bodies do not go through this contract: `InboxIngestor` checks that a body is a JSON object in UTF-8, after its signature was verified (I-67).
 
 ## RetryPolicy (public, rule a: exponential jitter, fixed for tests; hosts may supply)
 
@@ -265,6 +269,9 @@ interface InboxProcessor
 | `EndpointRepository` | Store endpoints, read their subscriptions and encrypted signing secret | `DbEndpointRepository` |
 | `AuditLog` | Append operator actions in the caller's transaction | `DbAuditLog` |
 | `SecretGenerator` | Create new signing secrets | `Infrastructure\Security\SecretGenerator` |
+| `InboxRepository` | Store inbound messages, their processing state and attempts, and replay, discard and prune them | `DbInboxRepository` |
+| `StatusReader` | The bounded counts behind `outbox:status` and the backlog gauges | `DbStatusReader` |
+| `DeadlockDetector` | Whether an exception is a deadlock or serialization failure | `DbDeadlockDetector` |
 | `AttemptRepository` | Add to and read the attempt history | `DbAttemptRepository` |
 | `WorkerDatabase` | Check, configure, reconnect and close a worker's database session | `DbWorkerDatabase` |
 | `Tenancy\TenantActivation` | Run work with a tenant active | `TenantScope` |
@@ -276,8 +283,8 @@ interface InboxProcessor
 | `SecretCipher` | Encrypt and decrypt endpoint secrets | `LaravelSecretCipher` |
 | `DnsResolver` | Resolve A/AAAA records. An empty list means the name does not exist; `DnsResolutionFailed` means no answer. | `SystemDnsResolver`, `StaticDnsResolver` (tests) |
 | `DestinationGuard` | Decide, before each attempt, whether a URL may be called and at which addresses | `SsrfGuard` |
-| `Clock` | In-process monotonic and wall time for durations | `SystemClock`, `Testing\FrozenClock` |
-| `IdGenerator` | UUIDv7 / UUIDv4 | `RamseyIdGenerator`, `SequenceIdGenerator` (tests) |
+| `Clock` (in `Domain\Shared`) | In-process monotonic and wall time for durations | `SystemClock`, `Testing\FrozenClock` |
+| `IdGenerator` (in `Domain\Shared`) | UUIDv7 / UUIDv4 | `RamseyIdGenerator` |
 | `RandomSource` | Jitter | `SecureRandomSource`, `SeededRandomSource` |
 | `InboundSecretProvider` | Secrets for a source and a tenant: `secretsFor(SourceDefinition, TenantContext): InboundSecrets` | `ConfigInboundSecretProvider` (hosts may bind their own for per-tenant secrets) |
 
@@ -306,6 +313,7 @@ MessagingException (abstract, extends \RuntimeException)
 │   └── SecretDecryptionFailed
 └── InboxException
     ├── PermanentProcessingFailure    (thrown by host processors)
-    └── InvalidPayload
+    ├── InvalidPayload                (a stored payload that cannot be read)
+    └── ProcessorBrokeTransaction     (a processor left the transaction it was given open, or closed it)
 ```
 Exceptions never include secrets, signatures or payload contents in messages. They include ids only.

@@ -68,16 +68,16 @@ If you find a contradiction, record it in [architecture/consistency-review.md](a
 [logging](observability/logging.md) · [metrics](observability/metrics.md) · [lifecycle-events](observability/lifecycle-events.md) · [health-checks](observability/health-checks.md)
 
 ### Testing
-[testing-strategy](testing/testing-strategy.md) · [unit-testing](testing/unit-testing.md) · [integration-testing](testing/integration-testing.md) · [concurrency-testing](testing/concurrency-testing.md) · [security-testing](testing/security-testing.md) · [failure-injection](testing/failure-injection.md) · [performance-testing](testing/performance-testing.md)
+[testing-strategy](testing/testing-strategy.md) · [unit-testing](testing/unit-testing.md) · [integration-testing](testing/integration-testing.md) · [concurrency-testing](testing/concurrency-testing.md) · [security-testing](testing/security-testing.md) · [failure-injection](testing/failure-injection.md) · [performance-testing](testing/performance-testing.md) · [test-utilities](testing/test-utilities.md) · [mutation-baseline](testing/mutation-baseline.md)
 
 ### Implementation
 [master-roadmap](implementation/master-roadmap.md) · [agent-handoff](implementation/agent-handoff.md) · phases [P0](implementation/phase-00-foundation.md) · [P1](implementation/phase-01-database-tenancy.md) · [P2](implementation/phase-02-outbox-core.md) · [P3](implementation/phase-03-delivery-planning.md) · [P4](implementation/phase-04-dispatcher.md) · [P5](implementation/phase-05-http-transport.md) · [P6](implementation/phase-06-retry-dlq.md) · [P7](implementation/phase-07-security.md) · [P8](implementation/phase-08-inbox.md) · [P9](implementation/phase-09-circuit-breaker.md) · [P10](implementation/phase-10-observability.md) · [P11](implementation/phase-11-production-hardening.md) · [P12](implementation/phase-12-release.md)
 
 ### ADRs
-[ADR index](adr/README.md): ADR-001 to ADR-021.
+[ADR index](adr/README.md): ADR-001 to ADR-022.
 
 ### Release
-[compatibility-matrix](release/compatibility-matrix.md) · [release-checklist](release/release-checklist.md) · [versioning-policy](release/versioning-policy.md) · [operational-runbook](release/operational-runbook.md)
+[compatibility-matrix](release/compatibility-matrix.md) · [release-checklist](release/release-checklist.md) · [versioning-policy](release/versioning-policy.md) · [operational-runbook](release/operational-runbook.md) · [runbook-evidence](release/runbook-evidence.md)
 
 ## Mandatory diagram index
 

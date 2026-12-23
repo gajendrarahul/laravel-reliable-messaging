@@ -90,4 +90,4 @@ The same algorithm and defaults, with per-source `max_attempts`. Classification:
 
 - `ExponentialJitterRetryPolicyTest`: a seeded RandomSource checks the bounds for each n, that delay is ≥ 1 and ≤ cap, and that Retry-After raises but never lowers the delay and is capped.
 - A distribution test: 100k samples for n = 5 give a mean of 40 ± 1 s and a uniform histogram (chi-square p > 0.01).
-- `RetryCountingTest` (integration): deferrals, releases and unstarted lease expiries leave `attempt_count` unchanged.
+- `ReleaseTest`, `CircuitOpenDefersTest`, `DisabledEndpointDefersTest` and `RecoveryUnstartedTest` (integration): deferrals, releases and unstarted lease expiries leave `attempt_count` unchanged.

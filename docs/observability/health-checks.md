@@ -1,6 +1,6 @@
 # Health Checks
 
-`messaging:health` ([artisan-commands](../api/artisan-commands.md#messaginghealth-p10)) and the programmatic `HealthChecker::run(?TenantContext): HealthReport` share one set of checks. Hosts can expose the report on an HTTP endpoint of their own. LRM does not register a public health route, because it would disclose internals.
+`messaging:health` ([artisan-commands](../api/artisan-commands.md#messaginghealth-p10-done)) and the programmatic `HealthChecker::run(?array $tenants, HealthProfile $profile, HealthThresholds $thresholds): HealthReport` (null = every tenant) share one set of checks. Hosts can expose the report on an HTTP endpoint of their own. LRM does not register a public health route, because it would disclose internals.
 
 ## Checks
 
@@ -15,7 +15,7 @@
 | `outbox.backlog_age` | WARNING / CRITICAL | `min(available_at)` over eligible pending | > `--max-backlog-age` / > 2× |
 | `outbox.expired_leases` | WARNING | Count of `in_flight` with `lease_expires_at < db_now − 5 × recovery_interval` | > 0 (recovery not running) |
 | `outbox.dead_letters` | WARNING | DLQ count (`LIMIT threshold+1`) | > `--max-dead-letters` |
-| `outbox.deferred_age` | WARNING | The oldest `available_at` among pending rows with `deferral_count > 0` that were last deferred more than 1 h ago | Informational until OD-04 is decided |
+| `outbox.deferred_age` | INFO | The age, from `created_at`, of the oldest pending row with `deferral_count > 0` | > 1 h. Informational until OD-04 is decided (I-79) |
 | `circuits.open` | WARNING | Count of `state <> 'closed'` | > `--max-open-circuits` |
 | `inbox.backlog_age`, `inbox.expired_leases`, `inbox.dead_letters` | as outbox | as outbox | as outbox |
 | `secrets.decryptable` | CRITICAL | Decrypt `secret_encrypted` of up to 5 random non-archived endpoints | Any failure |

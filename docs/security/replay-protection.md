@@ -24,4 +24,4 @@ LRM gives receivers what they need for their own replay protection:
 
 ## Verification
 
-`ReplayWindowTest` (299 s accepted, 301 s rejected, future timestamps checked symmetrically), `ReplayDedupTest` (the same signed request twice within the window gives one row and two 202s), `ClockSkewHealthTest`.
+`VerifierTest` (300 s accepted, 301 s rejected, past and future alike; a replay with a new timestamp fails), `InboxIngestTest` and `InboxDedupConcurrencyTest` (the same signed request again gives one row and a 202), `HealthCheckUnitTest` (clock skew).

@@ -27,7 +27,7 @@ LRM follows **Semantic Versioning 2.0.0**.
 
 ## Migrations across versions
 
-Additive migrations are published with each minor. Hosts must publish and run them (`vendor:publish --tag=reliable-messaging-migrations` again, followed by `migrate`, or the tenant migrations in separate mode). The `UPGRADE.md` notes list required migrations per version. The capability check verifies the expected schema version (a `messaging_schema_version` check on index and column presence) and refuses to start workers on an outdated schema.
+Additive migrations are published with each minor. Hosts must publish and run them (`vendor:publish --tag=reliable-messaging-migrations` again, followed by `migrate`, or the tenant migrations in separate mode). The `UPGRADE.md` notes list required migrations per version. In 1.0 the capability check refuses to start workers when the claim indexes are missing, and `messaging:health` reports missing tables. A check of the schema version is needed only once a later minor adds a migration.
 
 ## Wire-format stability
 

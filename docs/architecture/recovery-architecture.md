@@ -58,7 +58,7 @@ WHERE m.status = 'pending' AND m.recorded_at < db_now() - INTERVAL '5 minutes'
   AND NOT EXISTS (SELECT 1 FROM outbox_deliveries d WHERE d.message_id = m.id AND d.status IN ('pending','in_flight'))
 LIMIT 100 FOR UPDATE SKIP LOCKED
 ```
-Then it settles each one. On a healthy system this returns nothing. A non-zero count is logged at WARNING and counted in `messaging_settle_repairs_total`, because it means a code path skipped settle. To keep the query cheap, it is bounded to messages older than 5 minutes and limited to 100 rows. On very large tables it runs only every 10th recovery cycle.
+Then it settles each one. On a healthy system this returns nothing. A non-zero count is logged at WARNING and counted in `messaging_settle_repairs_total`, because it means a code path skipped settle. To keep the query cheap, it is bounded to messages older than 5 minutes and limited to 100 rows. It runs in every recovery cycle, whatever the size of the tables (I-39).
 
 ## Stale workers
 

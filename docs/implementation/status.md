@@ -27,7 +27,7 @@ Report: [phase-12](reports/phase-12-report.md). Read it first. Guides, `README.m
    - Guzzle advisory GHSA-jxpx-53gf-mvvw (2026-12-23): the package is not affected, because it always sets `proxy` (`PinnedConnectionTest` covers `$_SERVER['HTTP_PROXY']`). The minimums are now 7.19.1 and 8.8.1; pushed as `e4c6f7d`. `composer ci` passes on both, the lowest dependencies pass, and GitHub CI passed on `e4c6f7d` (2026-12-23). The full nightly matrix had not yet run on it.
 
 Running `composer ci` here needs free memory (7.6 GB in WSL, `/tmp` and the test databases are in RAM). When memory runs out, the concurrency tests time out or MySQL is killed (exit 137).
-2. Reconcile the specification with the P0 to P11 deviations (task 2).
+2. Task 2 is done (2026-12-23): the specification describes the code (I-98). It found one bug that is **not fixed**, I-99: a synchronous listener that leaves a transaction open makes the outbox worker send webhooks it cannot record.
 3. Before tagging: rerun the chaos, soak and failure suites, the security reviews of the release checklist, and the fresh install on the other PHP versions.
 4. OD-02 is decided (2026-12-23): MIT, copyright Gajendra K Mahato.
 
@@ -73,6 +73,7 @@ On the WSL machine (Docker Desktop style networking) the Toxiproxy container is 
 
 ## Waiting on the maintainer
 
+- I-99: whether to fix the open-transaction gap in the outbox worker before 1.0 (recommended).
 - The private security contact for `SECURITY.md`.
 - OD-04: how long a delivery may keep being deferred (not built; `outbox.deferred_age` is INFO until it is decided).
 - I-48: whether to list `guzzlehttp/psr7` and `psr/http-message` in `composer.json` (needs an ADR).

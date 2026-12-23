@@ -16,10 +16,11 @@
 
 ## Redactor
 
-`Redactor::redact(string $text, RedactionContext $ctx): string` applies, in order:
-1. Exact-match replacement of every secret known in the context (current and previous endpoint secrets, decoded key bytes in base64 and hex) with `[redacted:secret]`.
-2. Regex replacement of `whsec_[A-Za-z0-9+/=]{20,}`, `v1,[A-Za-z0-9+/=]{40,}` (signature values), `Bearer\s+\S+`, `(?i)(api[_-]?key|token|secret|password)\s*[=:]\s*\S+`, and URL userinfo.
-3. Replacement of control characters (prevents log forging) and truncation to the field limit with the marker `…[truncated]`.
+`Domain\Security\Redactor::redact(string $text, int $maxBytes, array $secrets = [], array $signatures = [], bool $cut = false): string` applies, in order (`$cut` says the text was already cut off, so the start of a secret left at its end is removed too):
+1. Exact-match replacement of every secret and signature it is given (current and previous endpoint secrets: the whole value, and the key as base64, unpadded and URL-safe base64, hex and raw bytes).
+2. Replacement of control characters (prevents log forging) and of invalid UTF-8.
+3. Regex replacement of `whsec_[A-Za-z0-9+/=]{20,}`, `v1,[A-Za-z0-9+/=]{40,}` (signature values), `Bearer\s+\S+`, `(?i)(api[_-]?key|token|secret|password)\s*[=:]\s*\S+`, and URL userinfo.
+4. Truncation to the field limit with the marker `…[truncated]`.
 
 Header allowlisting (inbox `store_headers`, response excerpt headers): only allowlisted headers are stored, and the sensitive ones listed above are always removed, even if allowlisted.
 
@@ -29,4 +30,4 @@ Every LRM log call goes through `StructuredLogger` to the channel `observability
 
 ## Verification
 
-`RedactorTest` (each rule, including base64 and hex forms of secrets), `CanarySecretTest` (end-to-end), `LogInjectionTest` (payload with `\n[CRITICAL] fake` never appears in logs), `HeaderAllowlistTest` (`Authorization` is stripped even when allowlisted).
+`RedactorTest` (each rule, including base64 and hex forms of secrets), `CanarySecretTest` (end-to-end), `InboundCanarySecretTest` (the same for the inbox), `LogContextTest` (nothing that could carry a payload or a secret is written). `RedactorTest` also covers log forging through control characters and an allowlist that names a sensitive header.

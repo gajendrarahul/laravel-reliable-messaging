@@ -1,6 +1,6 @@
 # Artisan Commands
 
-These are specifications only. Commands are implemented in the phases noted.
+All commands below are implemented. The phase that built each one is in its heading.
 
 ## Common conventions
 
@@ -17,7 +17,7 @@ These are specifications only. Commands are implemented in the phases noted.
 
 **Tenant options** (where applicable): `--tenant=ID` (repeatable), `--all-tenants`, `--exclude-tenant=ID` (repeatable, workers only), `--tenant-shard=K/N` (workers only, separate mode). In `shared` and `separate` modes, **mutating bulk commands** (retry, discard, prune, recover) require either `--tenant` or `--all-tenants`. Otherwise they exit 2. In `single` mode the tenant is implicitly `default`.
 
-**Output:** human-readable by default and `--json` for machines. Every mutating command supports `--dry-run`, which prints what would change and exits 0 without writing.
+**Output:** human-readable by default. `outbox:recover-expired`, `outbox:status` and `messaging:health` also take `--json`. Every mutating command supports `--dry-run`, which prints what would change and exits 0 without writing.
 
 **Actor:** mutating operator commands take `--actor=` (default `cli:{OS user}`). Replay and discard require `--reason=`.
 
@@ -54,7 +54,7 @@ The same options and semantics as `outbox:work`, applied to `inbox_messages` and
 ## outbox:recover-expired (P4)
 
 **Purpose:** run lease recovery once (and the settle sweep) for outbox and/or inbox.
-Options: `--target=outbox|inbox|all` (default all), `--limit=` (default 1000 rows per tenant), `--dry-run`, tenant options.
+Options: `--target=outbox|inbox|all` (default all), `--limit=` (default 1000 rows per database, so per tenant only in `separate` mode), `--dry-run`, tenant options.
 **Output:** a table of tenant, target, released (unstarted), abandoned→retry, abandoned→dead, settled.
 Also `--actor=` (default `cli:<OS user>`, written to the audit log) and `--json`.  With `--target=all` it recovers both and prints one table; `--json` has `tenants` (summed), `targets` and `failed`.
 **Exit:** 0. 2 on bad options. 3 when the capability check fails. 1 on a database error, or when a tenant could not be recovered.
@@ -63,11 +63,11 @@ Also `--actor=` (default `cli:<OS user>`, written to the audit log) and `--json`
 ## outbox:status (P9, done)
 
 **Purpose:** a read-only operational snapshot.
-Options: `--tenant=` / `--all-tenants`, `--endpoint=` (id or name; tenant required), `--json`, `--exact` (exact terminal counts on MySQL), `--metrics` (sets the backlog gauges of [metrics](../observability/metrics.md#backlog-gauges) from this report, totals over the tenants it covers, for recorders that push; in `separate` mode this is how the gauges are set, OD-23). Refused with exit 2 together with `--endpoint` or `--tenant`: the gauges are totals).
+Options: `--tenant=` / `--all-tenants`, `--endpoint=` (id or name; tenant required), `--json`, `--exact` (exact terminal counts on MySQL), `--metrics` (sets the backlog gauges of [metrics](../observability/metrics.md#backlogcollector) from this report, totals over the tenants it covers, for recorders that push; in `separate` mode this is how the gauges are set, OD-23). Refused with exit 2 together with `--endpoint` or `--tenant`: the gauges are totals).
 **Output (per tenant or global):** counts by delivery status; oldest pending age (`db_now - min(available_at)` for eligible rows); the in-flight count and how many have expired leases; dead letters (count, oldest); circuits by state with the endpoint names of the open ones; deferred deliveries with the oldest deferral age (OD-04); messages by status; inbox counts by status.
 **Exit:** 0. 1 on a database error. 2 on bad options (including an unknown `--endpoint`). 3 when the capability check fails.
 **JSON:** `{tenants: {<id>: {deliveries, oldest_pending_age_seconds, in_flight: {count, lease_expired}, dead_letters: {count, oldest_age_seconds}, circuits: {by_state, unhealthy_endpoints}, deferred: {count, oldest_age_seconds}, messages, inbox}}, estimated_finished, failed}`. With `--endpoint`, `messages` and `inbox` are left out. See consistency-review I-76 and I-77.
-**Safety:** read-only. Uses only indexed queries (partial indexes on PostgreSQL). On MySQL, `COUNT(*)` on `delivered` rows can be slow on huge tables, so terminal states are reported as `≥ N` estimates from `information_schema` unless `--exact` is given.
+**Safety:** read-only. Uses only indexed queries (partial indexes on PostgreSQL). On MySQL, counting finished rows can be slow on huge tables, so without `--exact` the finished states are left out of the counts and one estimate for the whole database, from `information_schema`, is reported as `estimated_finished` (I-77).
 
 ## outbox:retry-dead-letters (P6)
 
@@ -94,11 +94,13 @@ Options: `--delivered-days=` (default `retention.delivered_days` = 7), `--includ
 
 ## inbox:retry-dead-letters (P8, done)
 
-The same as the outbox version, with filters `--source=`, `--event-type=`, `--failure-code=`, `--since=`, `--until=`, `ids*`.
+The same as the outbox version, with filters `--source=`, `--event-type=`, `--failure-code=`, `--since=`, `--until=`, `ids*`, and the options `--limit=` (default 100, max 10000), `--attempt-budget=` (default `inbox.max_attempts`), `--spread=` (default 0), `--reason=` (required), `--actor=`, `--dry-run`, `--force` and the tenant options.
 
 ## inbox:discard-dead-letters · inbox:prune (P8, done; additional)
 
-`inbox:prune`: `--processed-days=` (default `retention.inbox_processed_days` = 30). Deletes `processed`/`skipped` rows and their attempts. **Warning, printed every run:** after pruning, a re-sent duplicate with the same idempotency key is accepted and processed again. Retention must exceed the sender's retry horizon.
+`inbox:discard-dead-letters` takes the same filters and options as the retry, without `--attempt-budget` and `--spread`. It moves dead letters to `skipped`, with an audit row. Irreversible.
+
+`inbox:prune`: `--processed-days=` (default `retention.inbox_processed_days` = 30), `--chunk=` (default 1000), `--sleep-ms=` (default 50), `--max-runtime=` (default 300), `--dry-run`, tenant options. Deletes `processed`/`skipped` rows and their attempts. **Warning, printed every run:** after pruning, a re-sent duplicate with the same idempotency key is accepted and processed again. Retention must exceed the sender's retry horizon.
 
 ## messaging:health (P10, done)
 

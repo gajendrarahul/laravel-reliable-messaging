@@ -33,7 +33,7 @@ The authoritative transitions are in [message-lifecycle](../architecture/message
 - `dead_lettered`: attempts exhausted, or a non-retryable failure. Replayable.
 - `cancelled`: the endpoint was archived before delivery, or an operator discarded the dead letter. Terminal.
 
-**`inbox_messages.status`**: `pending` → `processing` → `processed` | `pending` (retry) | `dead_lettered` | `skipped` (no processor and `inbox.unhandled_event_policy = skip`).
+**`inbox_messages.status`**: `pending` → `processing` → `processed` | `pending` (retry) | `dead_lettered` | `skipped` (no processor and `inbox.unhandled_event_policy = skip`, or an operator discarded the dead letter).
 
 ## Counters
 

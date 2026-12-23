@@ -36,9 +36,11 @@ Receivers **must** treat `webhook-id` as an idempotency key. Recommended receive
 
 | Strategy | Key | When to use |
 |---|---|---|
-| `header` (default) | The value of the configured header (default `webhook-id`), ≤ 191 chars. A missing header gives 400. | Senders with message ids (Standard Webhooks, most SaaS) |
+| `header` | The value of the configured header (for Standard Webhooks, `webhook-id`), ≤ 191 chars. A missing header gives 400. | Senders with message ids (Standard Webhooks, most SaaS) |
 | `payload_path` | The value at a dot path in the JSON body (for example `id`), stringified | Senders that put the id in the body |
 | `body_hash` | `sha256(body)` | **Opt-in only** (OD-07). Two legitimately identical events would collapse into one. |
+
+There is no default: every source names its strategy, and boot fails without one (OD-21).
 
 The key is taken **after** signature verification, so an attacker cannot pre-claim keys without the secret.
 
@@ -85,8 +87,8 @@ sequenceDiagram
 - **External side effects** (HTTP calls, emails, files, cache writes) performed directly inside a processor are **not** covered. A crash after the side effect but before commit repeats it. Mitigation: record an outbound message (`Messaging::record`) inside the processor, so the side effect becomes an outbox delivery committed atomically with the processing. Alternatively, make the external call idempotent with a key derived from `inboxMessageId`.
 - **Other connections:** writes the processor makes on a *different* database connection are not part of T8.
 - **Retention:** after `inbox:prune` removes a row, a re-sent message with the same key is processed again. Keep `retention.inbox_processed_days` above the sender's retry horizon (30 days by default, well above common horizons of 3 days or less).
-- **Payload drift:** a duplicate key with a different body is acknowledged as a duplicate, and the new body is **not** stored or processed. It is logged at WARNING `inbox_duplicate_payload_mismatch` (hash comparison) and counted.
+- **Payload drift:** a duplicate key with a different body is acknowledged as a duplicate, and the new body is **not** stored or processed. It is logged at WARNING `messaging.inbox.duplicate_payload_mismatch` (hash comparison) and counted.
 
 ## Verification
 
-`IdempotentRecordingTest` (same hash gives duplicate, different hash gives conflict, both engines). `ConcurrentIdempotentRecordingTest` (20 processes give 1 row). `InboxDedupTest` (50 parallel identical POSTs give 1 row, `duplicate_count = 49`, all responses 202). `InboxCrashTest`. `InboxStaleLeaseTest` (a stale worker never calls the processor). `ProcessorOutboxChainingTest` (causation id = inbox id, atomic with processing).
+`IdempotentRecordingTest` (same hash gives duplicate, different hash gives conflict, both engines). `ConcurrentIdempotentRecordingTest` (20 processes give 1 row). `InboxDedupConcurrencyTest` (50 parallel identical POSTs give 1 row, `duplicate_count = 49`, all responses 202). `InboxCrashTest`. `InboxStaleLeaseTest` (a stale worker never calls the processor). `ProcessorOutboxChainingTest` (causation id = inbox id, atomic with processing).

@@ -24,6 +24,7 @@ sequenceDiagram
     OutboxRecorder->>DB: INSERT outbox_messages (status = n>0 ? pending : no_destinations, delivery_count=n) ON CONFLICT DO NOTHING / ON DUPLICATE KEY UPDATE id=id
     alt idempotency key already recorded
         OutboxRecorder->>DB: SELECT id, payload_hash WHERE (tenant, producer, key)
+        OutboxRecorder->>DB: register afterCommit(MessageRecorded event, duplicate=true), no wake-up
         OutboxRecorder-->>HostApp: RecordedMessage(existing id, duplicate=true) — or throw IdempotencyConflict if hash differs
     else new message
         OutboxRecorder->>DB: INSERT outbox_deliveries (multi-row, one per planned endpoint)
@@ -34,7 +35,7 @@ sequenceDiagram
     DB-->>Wakeup: afterCommit callback fires → notify(tenant) (best effort)
 ```
 
-Statement budget per `record()`: 1 SELECT (endpoints), 1 INSERT (message), 1 multi-row INSERT (deliveries, skipped when n = 0), plus 1 SELECT on a duplicate. P3 acceptance asserts this budget with a query counter.
+Statement budget per `record()`: 1 SELECT (endpoints), 1 INSERT (message), 1 multi-row INSERT (deliveries, skipped when n = 0), plus 1 SELECT on a duplicate. On MySQL every message with an idempotency key needs that SELECT (a locking read, `FOR SHARE`), because the insert does not reliably say whether it inserted. The budget is therefore 3 statements for a new message, and 4 for one with a key on MySQL (I-20, I-28). `RecordQueryBudgetTest` asserts it.
 
 ## 2. Transaction rollback
 
@@ -115,7 +116,7 @@ sequenceDiagram
             alt 0 rows
                 DeliveryPipeline-->>Worker: lost lease → skip (no HTTP)
             else
-                DeliveryPipeline->>DeliveryPipeline: build envelope (stored payload), timestamp, HMAC signatures
+                DeliveryPipeline->>DeliveryPipeline: BuildRequest: envelope (stored payload), then Sign: timestamp, HMAC signatures
                 DeliveryPipeline->>SsrfGuard: resolve(url) → validated IP list
                 alt blocked / invalid
                     SsrfGuard-->>DeliveryPipeline: security failure (no connection made)

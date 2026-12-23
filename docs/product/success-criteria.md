@@ -6,7 +6,7 @@ v1.0 is releasable only when every criterion below holds. Each one names its ver
 
 | # | Criterion | Verification |
 |---|---|---|
-| S1 | 0 lost and 0 phantom messages across 10,000 recordings with random host rollbacks (30%) | P11 `RecordingConsistencySoak`: counts of business rows equal counts of messages |
+| S1 | 0 lost and 0 phantom messages across 10,000 recordings with random host rollbacks (30%) | P11 `RecordingConsistencySoakTest`: counts of business rows equal counts of messages |
 | S2 | 0 deliveries left non-terminal after a chaos run (random `kill -9` of workers every 2–10 s for 15 minutes, endpoints returning random 2xx/5xx/timeouts) once the system drains | P11 chaos suite on both engines |
 | S3 | No attempt history row is ever updated or deleted except by pruning | DB trigger in the test schema that raises on UPDATE/DELETE of attempt tables. The suite runs with it enabled. |
 | S4 | No delivery is attempted more than `max_attempts` times per budget | Assertion in the chaos suite |
@@ -18,7 +18,7 @@ v1.0 is releasable only when every criterion below holds. Each one names its ver
 | # | Criterion | Verification |
 |---|---|---|
 | S7 | Every SSRF test vector is blocked (private, loopback, link-local, metadata, IPv4-mapped IPv6, DNS rebinding, redirects) | [security-testing](../testing/security-testing.md) |
-| S8 | Signatures validate against the Standard Webhooks reference test vectors | P7 test |
+| S8 | Signatures follow the Standard Webhooks specification. It publishes no fixed vectors, so ours use its inputs and independently computed signatures (I-56) | `StandardWebhooksVectorsTest` |
 | S9 | No secret, signature or `Authorization` value appears in logs, events, attempt rows or exceptions | A log-capture test with canary secrets |
 
 ## Quality and portability
@@ -36,7 +36,7 @@ Targets are validated by the [performance-testing](../testing/performance-testin
 
 | # | Target |
 |---|---|
-| S14 | Recording overhead ≤ 3 statements per `record()` call with 0..10 endpoints (asserted by query count, not timing) |
+| S14 | Recording overhead ≤ 3 statements per `record()` call with 0..10 endpoints (asserted by query count, not timing). On MySQL, 4 for a message with an idempotency key (I-28) |
 | S15 | Claim latency p95 < 20 ms with 8 concurrent workers and 1M terminal + 10k pending rows (reference environment) |
 | S16 | Worker memory stays flat (< 5% growth) over 1M processed deliveries |
 | S17 | Benchmarks are reproducible: the scripts, environment description and raw output are committed |

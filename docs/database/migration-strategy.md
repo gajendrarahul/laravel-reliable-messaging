@@ -10,17 +10,17 @@
 
 | File | Creates |
 |---|---|
-| `2026_01_01_000001_create_webhook_endpoints_table` | `webhook_endpoints` |
-| `2026_01_01_000002_create_outbox_circuit_breakers_table` | `outbox_circuit_breakers` |
-| `2026_01_01_000003_create_outbox_messages_table` | `outbox_messages` |
-| `2026_01_01_000004_create_outbox_deliveries_table` | `outbox_deliveries` |
-| `2026_01_01_000005_create_outbox_attempts_table` | `outbox_attempts` |
-| `2026_01_01_000006_create_inbox_messages_table` | `inbox_messages` |
-| `2026_01_01_000007_create_inbox_attempts_table` | `inbox_attempts` |
-| `2026_01_01_000008_create_messaging_audit_log_table` | `messaging_audit_log` |
-| `optional/…_add_tenant_claim_index` | The optional pinned-worker index (see indexes-and-constraints §3) |
+| `2026_12_11_000001_create_webhook_endpoints_table.php.stub` | `webhook_endpoints` |
+| `2026_12_11_000002_create_outbox_circuit_breakers_table.php.stub` | `outbox_circuit_breakers` |
+| `2026_12_11_000003_create_outbox_messages_table.php.stub` | `outbox_messages` |
+| `2026_12_11_000004_create_outbox_deliveries_table.php.stub` | `outbox_deliveries` |
+| `2026_12_11_000005_create_outbox_attempts_table.php.stub` | `outbox_attempts` |
+| `2026_12_11_000006_create_inbox_messages_table.php.stub` | `inbox_messages` |
+| `2026_12_11_000007_create_inbox_attempts_table.php.stub` | `inbox_attempts` |
+| `2026_12_11_000008_create_messaging_audit_log_table.php.stub` | `messaging_audit_log` |
+| `optional/2026_12_11_000009_add_tenant_claim_index.php.stub` (published with the tag `reliable-messaging-tenant-claim-index`) | The optional pinned-worker index (see indexes-and-constraints §3) |
 
-The date prefix is a placeholder. P1 uses the real creation date and keeps the order (parents before children).
+The files are published without the `.stub` ending and with the names above, so publishing again does not create duplicates. The order puts parents before children.
 
 ## Tenancy modes
 

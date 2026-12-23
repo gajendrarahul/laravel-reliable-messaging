@@ -14,9 +14,9 @@
 
 ## Principles
 
-1. **Real databases for anything involving SQL.** SQLite is never used, because it has neither SKIP LOCKED nor comparable locking semantics. Every integration test runs on both engines through a `DatabaseEngine` data provider (`pgsql`, `mysql`).
+1. **Real databases for anything involving SQL.** SQLite is never used, because it has neither SKIP LOCKED nor comparable locking semantics. Every integration test runs on both engines through the data provider `IntegrationTestCase::engines()`.
 2. **One behavioral suite for both engines.** Engine-specific tests exist only for engine-specific SQL (for example `EXPLAIN` assertions and `xmax`). Everything else is shared, which is how G4 (identical behavior) is verified.
-3. **Database time is controlled by moving data, not clocks.** To expire a lease, the test updates `lease_expires_at` into the past. To make a retry eligible, it updates `available_at`. `FrozenClock` is used only for in-process durations.
+3. **Database time is controlled by moving data, not clocks.** To expire a lease, the test updates `lease_expires_at` into the past. To make a retry eligible, it updates `available_at`. `FrozenClock` and `SettableClock` are used only for in-process durations.
 4. **Processes, not threads, for concurrency.** PHP has no shared-memory threads in tests. Concurrency tests spawn `php tests/Support/worker.php` processes with `proc_open`, synchronized by a barrier file, and assert on the final database state.
 5. **Every invariant has a mutation check.** For C1 and C3, the suite includes a "sabotaged" variant (the conditional `lease_token` guard removed through a test-only subclass), and the test must fail. This shows that the test can detect the bug it targets.
 6. **Deterministic randomness.** `SeededRandomSource` for jitter. Failures print the seed.

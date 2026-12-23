@@ -93,7 +93,7 @@ The state machines are defined in [message-lifecycle](message-lifecycle.md).
 - **Identifiers:** UUIDv7 for every primary key that LRM generates, created in the application. `lease_token` and `probe_token` are random UUIDv4 (time ordering is irrelevant there, and unpredictability is desirable).
 - **Timestamps:** UTC, microsecond precision, with the `_at` suffix.
 - **Commands:** `outbox:*`, `inbox:*`, `messaging:*`.
-- **Events:** `Gajendrarahul\ReliableMessaging\Events\{Outbox|Inbox|Circuit|Worker}\<PastTenseVerb>`, for example `Outbox\DeliverySucceeded`.
+- **Events:** `Gajendrarahul\ReliableMessaging\Events\{Outbox|Inbox|Circuit|Endpoint|Worker}\<PastTenseVerb>`, for example `Outbox\DeliverySucceeded`.
 - **Metrics:** `messaging_<area>_<name>_<unit>` in Prometheus style, for example `messaging_delivery_attempts_total`.
 - **Event types (producer domain):** lowercase dot-separated, matching `^[a-z0-9]+(?:[._-][a-z0-9]+)*$`, at most 150 characters (for example `order.placed`).
 - **Mermaid participants:** `HostApp`, `OutboxRecorder`, `DeliveryPlanner`, `DB`, `Worker`, `ClaimStrategy`, `DeliveryPipeline`, `CircuitBreaker`, `SsrfGuard`, `HttpTransport`, `Endpoint`, `Sender`, `InboxController`, `InboxWorker`, `InboxProcessor`. All diagrams use these names.
@@ -131,7 +131,7 @@ Every document must use these defaults. They live in `config/reliable-messaging.
 | `inbox.lease_seconds` | 300 | Proposed |
 | `retention.delivered_days` | 7 | Proposed |
 | `retention.inbox_processed_days` | 30 | Proposed (must be at least the sender's retry horizon) |
-| `retention.dead_letters` | never pruned automatically | Proposed |
+| Retention of dead letters (no configuration key) | never pruned automatically | Proposed |
 
 ## 8. Supported infrastructure (summary)
 
