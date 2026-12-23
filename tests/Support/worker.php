@@ -88,6 +88,7 @@ try {
         'claim-once' => $dispatch->claimOnce(),
         'work' => $dispatch->work(),
         'chaos' => $dispatch->chaos(),
+        'http-serve' => $dispatch->httpServe(),
         'deadlock-partner' => $dispatch->deadlockPartner(),
         'soak-record' => $dispatch->soakRecord(),
         'soak-recover' => $dispatch->soakRecover(),

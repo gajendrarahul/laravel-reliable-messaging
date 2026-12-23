@@ -188,6 +188,28 @@ final class DispatchRoles
         });
         $this->app->instance(TransportDriver::class, $transport);
         $this->app->instance(DnsResolver::class, new StaticDnsResolver);
+
+        return $this->serveUntilStopped();
+    }
+
+    /**
+     * A worker that sends over real HTTP to a receiver on this machine until it is told to stop (SIGTERM).
+     *
+     * @return array{processed: int, results: array<string, int>}
+     */
+    public function httpServe(): array
+    {
+        $this->app->instance(TransportDriver::class, new HttpTransportDriver(caBundle: null));
+        $this->app->instance(DestinationGuard::class, new LoopbackGuard);
+
+        return $this->serveUntilStopped();
+    }
+
+    /**
+     * @return array{processed: int, results: array<string, int>}
+     */
+    private function serveUntilStopped(): array
+    {
         $stop = new StopSignal;
         $stop->listen();
 

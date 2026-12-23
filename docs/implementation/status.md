@@ -28,7 +28,7 @@ Report: [phase-12](reports/phase-12-report.md). Read it first. Guides, `README.m
 
 Running `composer ci` here needs free memory (7.6 GB in WSL, `/tmp` and the test databases are in RAM). When memory runs out, the concurrency tests time out or MySQL is killed (exit 137).
 2. Task 2 is done (2026-12-23): the specification describes the code (I-98). It found one bug, I-99, now fixed: a synchronous listener that left a transaction open made the outbox worker send webhooks it could not record.
-3. Before tagging: rerun the chaos, soak and failure suites, the security reviews of the release checklist, and the fresh install on the other PHP versions.
+3. The long chaos, soak and network flapping runs passed on `pgsql18` and `mysql84` (2026-12-23, phase-12 report); repeat them if the workers change or after 2026-12-30. Before tagging: the security reviews of the release checklist, and the fresh install on the other PHP versions.
 4. OD-02 is decided (2026-12-23): MIT, copyright Gajendra K Mahato.
 5. The security contact is decided (2026-12-23): GitHub private vulnerability reporting, which is enabled on the repository.
 
@@ -70,7 +70,7 @@ Known issue, not fixed: with a new libcurl (seen with 8.23, not with 8.5 or 8.18
 
 Before finishing a phase, run the whole suite on PHP 8.3 too; it failed there once after Phase 5.
 
-On the WSL machine (Docker Desktop style networking) the Toxiproxy container is not reachable, so `NetworkFaultTest` errors when `LRM_TEST_TOXIPROXY_PORT` is set; leave it unset there to skip those tests. The `redis` PHP extension is not installed there either, so the Redis tests skip. On the native Linux machine both work: with `LRM_TEST_TOXIPROXY_PORT=8474`, all 8 `NetworkFaultTest` cases pass on `pgsql18` and `mysql84` (2026-12-23, PHP 8.4, Guzzle 8.8.1).
+On the WSL machine (Docker Desktop style networking) the Toxiproxy container is not reachable, so `NetworkFaultTest` and `NetworkFlappingTest` error when `LRM_TEST_TOXIPROXY_PORT` is set; leave it unset there to skip those tests. The `redis` PHP extension is not installed there either, so the Redis tests skip. On the native Linux machine both work: with `LRM_TEST_TOXIPROXY_PORT=8474`, all 8 `NetworkFaultTest` cases pass on `pgsql18` and `mysql84` (2026-12-23, PHP 8.4, Guzzle 8.8.1).
 
 ## Waiting on the maintainer
 

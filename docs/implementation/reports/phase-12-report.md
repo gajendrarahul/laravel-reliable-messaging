@@ -58,8 +58,8 @@ The Prometheus adapter runs against a stand-in for `promphp/prometheus_client_ph
 
 | Item | State |
 |---|---|
-| CI matrix green | Not checked: `gh` is not installed here. PostgreSQL 16 and 17 never run |
-| Long concurrency, failure and chaos runs within 7 days | No: last run in P11, 2026-12-15 and 16. Rerun before tagging |
+| CI matrix green | The push matrix passed on `0029079` (2026-12-23). On `ceae1c3` (documents only) one of ten jobs failed before any test ran: the runner could not bind the MySQL port. Nightly matrix not confirmed; PostgreSQL 16 and 17 never run |
+| Long concurrency, failure and chaos runs within 7 days | Yes, 2026-12-23, PostgreSQL 18 and MySQL 8.4 ("Long runs" below). Valid until 2026-12-30, or until the worker code changes |
 | Security suite, canary | Pass (in `composer ci`) |
 | `composer audit` clean | The local, git-ignored lock file has new advisories; a fresh resolve has none. Run `composer update` |
 | PHPStan, Pint, deptrac | Pass |
@@ -85,8 +85,20 @@ The `guzzlehttp/guzzle` constraint still allows versions with an advisory (PKSA-
 
 CI's "stable" jobs now resolve Guzzle 8 with Laravel 13; CI has not run on this tree.
 
+## Long runs (2026-12-23)
+
+Native Linux, 4 cores, PHP 8.4, Guzzle 8.8.1. Product code as of `20e10ec`, which has the I-99 fix. The two engines ran at the same time, one test per server; the load average peaked at 17.9.
+
+| Run | PostgreSQL 18 | MySQL 8.4 |
+|---|---|---|
+| Chaos, 900 s (S2, FI-10) | passed, 15:36, 91,407 assertions | passed, 15:26, 92,793 assertions |
+| Deadlock soak, 600 s (C7) | passed, 22:54, no deadlock | passed, 29:01, no deadlock |
+| Network flapping, 600 s (FI-8) | passed, 10:10, 52,228 assertions | passed, 10:12, 52,384 assertions |
+
+FI-8 had only been covered with a scripted endpoint. `NetworkFlappingTest` is new and is its first run through Toxiproxy. FI-1 to FI-7, FI-9 and FI-11 ran in `composer ci` the same day. PostgreSQL 15 and MySQL 9 were not part of the long runs.
+
 ## Remaining work
 
-The long runs, the three security reviews, the fresh install on the other PHP versions, then the release candidate.
+The three security reviews, the fresh install on the other PHP versions, then the release candidate.
 
 ## Ready for review: no

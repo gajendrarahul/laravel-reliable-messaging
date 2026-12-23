@@ -42,7 +42,7 @@ There are no failpoints in `src/` (see the end of this page).
 | FI-4 | `Failure/LostConnectionDuringClaimTest` | |
 | FI-5 | `Failure/RecordingConsistencySoakTest` | 10,000 iterations by default, 30% host rollbacks. `LRM_TEST_SOAK_ITERATIONS`, `LRM_TEST_SEED`. |
 | FI-6, FI-7 | `Failure/InboxCrashTest`, `Integration/InboxFailpointTest` | |
-| FI-8 | `Failure/FlappingEndpointTest`, `Failure/FlappingEndpointWithBreakerTest` | Short form with a scripted endpoint. The 10-minute form with Toxiproxy has not been run. `Failure/NetworkFaultTest` covers single network faults through Toxiproxy (it skips without `LRM_TEST_TOXIPROXY_PORT`). |
+| FI-8 | `Failure/NetworkFlappingTest`, `Failure/FlappingEndpointTest`, `Failure/FlappingEndpointWithBreakerTest` | `NetworkFlappingTest` sends real HTTP from 4 workers through Toxiproxy: 20 s by default, `LRM_TEST_FLAP_SECONDS=600` for the 10 minutes, `LRM_TEST_SEED` repeats the timing. The network swallows every request for 4 to 7 s, then none for 4 to 7 s, instead of half of the requests at random, so that the circuit opens in a short run too. The other two use a scripted endpoint. `Failure/NetworkFaultTest` covers single network faults through Toxiproxy (both Toxiproxy tests skip without `LRM_TEST_TOXIPROXY_PORT`). |
 | FI-9 | `Failure/AllWorkersDownTest` | |
 | FI-10 | `Failure/ChaosTest`, `scripts/chaos.sh` | 40 s and 1,200 deliveries by default, about 85 s for both engines. `scripts/chaos.sh 900` is the 15 minutes of S2. A failing run prints its seed (`LRM_TEST_SEED`). |
 | FI-11 | `Failure/TenantDatabaseDroppedMidRunTest` | |
