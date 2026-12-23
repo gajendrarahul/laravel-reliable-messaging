@@ -21,14 +21,17 @@ Not run in Phase 11: PostgreSQL 16 and 17, the lowest set against PostgreSQL 15 
 
 Local evidence so far (P1, 2026-12-11): the full suite passes on PHP 8.3 with Laravel 12.77.0 (lowest) and 13.46.0 (stable), and on PHP 8.6 with Laravel 13, each against PostgreSQL 15 and 18 and MySQL 8.4 and 9. CI has not run yet.
 
-## Phase 12: fresh install (2026-12-23)
+## Phase 12: fresh install (2026-12-24)
 
 `scripts/fresh-install.sh` installs the package into a new Laravel application and sends one webhook from its outbox to its own inbox over HTTP, on PostgreSQL 18 and MySQL 8.4.
 
 | Run | Result |
 |---|---|
-| Laravel 12.78.0, PHP 8.3, Guzzle 7.19.1 | passed |
-| Laravel 13.49.0, PHP 8.4, Guzzle 8.8.1 | passed (plain `composer require`) |
+| Laravel 12.78.0, Guzzle 7.19.1, on PHP 8.3, 8.4 and 8.5 | passed |
+| Laravel 13.49.0, Guzzle 8.8.1, on PHP 8.3, 8.4 and 8.5 | passed (plain `composer require`) |
+| Laravel 13, PHP 8.6 | not run: the image of `docker/php/Dockerfile` does not build on `php:8.6-cli` |
+
+All six were run on `9bcd460`, which has the fixes of the security reviews.
 
 The script follows [getting started](../guides/getting-started.md) with that page's own samples.
 

@@ -33,7 +33,7 @@ None.
 | `composer ci` on the final tree, Guzzle 7.18.0 | passed: 2547 tests, 32 skipped; Pint, PHPStan, deptrac clean |
 | `composer ci` on the final tree, Guzzle 8.8.1 (throwaway copy) | passed: 2547 tests, 32 skipped; Pint, PHPStan, deptrac clean |
 | Lowest dependencies (PHP 8.3, Laravel 12.77.0, `--prefer-lowest`, Guzzle 7) | passed: 2549 tests, 27 skipped; PHPStan clean |
-| Fresh install, Laravel 12.78.0 (Guzzle 7) and 13.49.0 (Guzzle 8), both engines | passed |
+| Fresh install, Laravel 12.78.0 (Guzzle 7) and 13.49.0 (Guzzle 8), both engines | passed; repeated on 2026-12-24 on `9bcd460` with PHP 8.3, 8.4 and 8.5 each, all six passed |
 | The guide's GitHub install commands, new Laravel 12 application | passed (installs the pushed `main`) |
 
 The Prometheus adapter runs against a stand-in for `promphp/prometheus_client_php`, so its calls to the real library are **not** verified. The tenancy samples use no third-party tenancy package.
@@ -51,14 +51,14 @@ The Prometheus adapter runs against a stand-in for `promphp/prometheus_client_ph
 | | Result |
 |---|---|
 | Release checklist complete | **No** (below) |
-| Fresh-install test green on the matrix | **Partly**: PHP 8.3 with Laravel 12 and PHP 8.4 with Laravel 13 pass; other PHP versions not run |
+| Fresh-install test green on the matrix | Yes, 2026-12-24: PHP 8.3, 8.4 and 8.5 with Laravel 12 and 13, on PostgreSQL 18 and MySQL 8.4. PHP 8.6 (optional) not run |
 | Docs match the behavior | The new guides are tested. The specification was compared with the code and corrected (task 2, I-98). The one bug it found, I-99, is fixed |
 
 ### Release checklist
 
 | Item | State |
 |---|---|
-| CI matrix green | The push matrix passed on `0029079` (2026-12-23). On `ceae1c3` (documents only) one of ten jobs failed before any test ran: the runner could not bind the MySQL port. Nightly matrix not confirmed; PostgreSQL 16 and 17 never run |
+| CI matrix green | The push matrix passed on `9bcd460` (2026-12-24). Nightly matrix not confirmed; PostgreSQL 16 and 17 never run |
 | Long concurrency, failure and chaos runs within 7 days | Yes, 2026-12-23, PostgreSQL 18 and MySQL 8.4 ("Long runs" below). Valid until 2026-12-30, or until the worker code changes |
 | Security suite, canary | Pass (in `composer ci`) |
 | `composer audit` clean | The local, git-ignored lock file has new advisories; a fresh resolve has none. Run `composer update` |
@@ -109,6 +109,6 @@ I-100 to I-102 can stop an application that started before, or block an address 
 
 ## Remaining work
 
-The fresh install on the other PHP versions, then the release candidate.
+The open items of the release checklist above, then the release candidate.
 
 ## Ready for review: no
