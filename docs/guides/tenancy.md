@@ -64,7 +64,7 @@ return [
 ];
 ```
 
-For inbound webhooks at `/webhooks/{tenant}/{source}`, also set `inbox.route.tenant_parameter` to `true`.
+For inbound webhooks at `/webhooks/{tenant}/{source}`, also set `inbox.route.tenant_parameter` to `true`, and give each tenant [its own secret](receiving-webhooks.md#one-secret-per-tenant).
 
 In a queued job or command there is no signed-in user. Pass the tenant: `(new RecordOptions)->forTenant($tenant)`.
 

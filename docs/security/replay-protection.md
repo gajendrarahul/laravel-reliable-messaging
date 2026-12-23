@@ -13,6 +13,8 @@ An attacker who captured a valid request can only resend it within 300 s, and th
 
 An event type taken from a header is not signed either. Use `payload_path` when the sender puts the type in the body.
 
+**Tenants:** the signature does not cover the tenant, and dedup is per tenant. A secret that several tenants share would let a captured request be replayed to another tenant within the window, so the boot refuses it unless the source sets `secrets_shared_by_tenants` (I-102).
+
 **Clock requirements:** the web servers that verify inbound requests need NTP-synchronized clocks. A skew of more than about 60 s reduces the effective window and may reject legitimate senders. `messaging:health` compares the PHP clock with the database clock and reports WARNING when the skew exceeds 30 s. This is a cheap proxy for NTP problems.
 
 **Idempotency strategies:** the key must be covered by the signature, or a captured request could be sent again under a new key within the window. With the Standard Webhooks verifier the `header` strategy therefore accepts `webhook-id` only, checked at boot (I-101); a verifier of the host's own must see to it itself. With `payload_path`, the key must also be covered by the signature (it is, because it is part of the body). With `body_hash`, any byte change creates a new key, but the signature still blocks forgery.

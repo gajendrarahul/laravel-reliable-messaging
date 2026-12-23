@@ -26,6 +26,23 @@ final class InboundTenantSpoofTest extends InboxHttpTestCase
         return ['tenant_parameter' => true];
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    protected function inboxSettings(): array
+    {
+        // One secret for every tenant is refused at boot unless the source says so. Here the route is what is tested.
+        $sources = parent::inboxSettings()['sources'];
+        self::assertIsArray($sources);
+
+        foreach ($sources as $name => $source) {
+            self::assertIsArray($source);
+            $sources[$name] = $source + ['secrets_shared_by_tenants' => true];
+        }
+
+        return ['sources' => $sources];
+    }
+
     private function hostResolver(): void
     {
         $this->application()->instance(TenantContextResolver::class, new class implements TenantContextResolver

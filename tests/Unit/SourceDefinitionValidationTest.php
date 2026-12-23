@@ -97,6 +97,7 @@ final class SourceDefinitionValidationTest extends TestCase
             'an unknown event type origin' => ['s', [...$valid, 'event_type' => ['from' => 'cookie', 'name' => 'x']], 'inbox.sources.s.event_type'],
             'a tenant that is not a rule' => ['s', [...$valid, 'tenant' => 'body'], 'inbox.sources.s.tenant'],
             'a fixed tenant with a bad id' => ['s', [...$valid, 'tenant' => 'fixed:a b'], 'inbox.sources.s.tenant'],
+            'sharing as text' => ['s', [...$valid, 'secrets_shared_by_tenants' => 'yes'], 'inbox.sources.s.secrets_shared_by_tenants'],
             'no attempts' => ['s', [...$valid, 'max_attempts' => 0], 'inbox.sources.s.max_attempts'],
             'too many attempts' => ['s', [...$valid, 'max_attempts' => 51], 'inbox.sources.s.max_attempts'],
             'attempts as text' => ['s', [...$valid, 'max_attempts' => '12'], 'inbox.sources.s.max_attempts'],

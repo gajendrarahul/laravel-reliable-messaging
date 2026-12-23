@@ -81,6 +81,7 @@ use Gajendrarahul\ReliableMessaging\Contracts\WakeupNotifier;
 use Gajendrarahul\ReliableMessaging\Contracts\WorkerDatabase;
 use Gajendrarahul\ReliableMessaging\Domain\Endpoint\EndpointPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Inbox\SourceDefinition;
+use Gajendrarahul\ReliableMessaging\Domain\Inbox\TenantFrom;
 use Gajendrarahul\ReliableMessaging\Domain\Message\MessageContextStack;
 use Gajendrarahul\ReliableMessaging\Domain\Message\PayloadPolicy;
 use Gajendrarahul\ReliableMessaging\Domain\Observability\ConfigurationFacts;
@@ -280,6 +281,29 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 throw InvalidConfiguration::forKey(
                     'inbox.sources.'.$missing[0].'.secrets',
                     'is empty, so every request to this source would be refused. List its secrets, or bind your own '.InboundSecretProvider::class.'.',
+                );
+            }
+
+            $this->refuseSharedSecrets($settings);
+        }
+    }
+
+    /**
+     * The secrets of the configuration are the same for every tenant, and the signature does not
+     * cover the tenant, which comes from the URL. A request captured on its way to one tenant
+     * would then verify for all of them.
+     */
+    private function refuseSharedSecrets(Settings $settings): void
+    {
+        if ($settings->tenancyMode === TenancyMode::Single && ! $settings->inboxTenantParameter) {
+            return;
+        }
+
+        foreach ($settings->inboxSources as $name => $source) {
+            if ($source->tenantFrom !== TenantFrom::Fixed && ! $source->secretsSharedByTenants) {
+                throw InvalidConfiguration::forKey(
+                    "inbox.sources.{$name}.secrets",
+                    'would be the same for every tenant, so a request signed for one tenant could be replayed to another. Bind your own '.InboundSecretProvider::class.' with a secret per tenant, or set "tenant" to "fixed:<id>". To accept the risk, set "secrets_shared_by_tenants" to true.',
                 );
             }
         }

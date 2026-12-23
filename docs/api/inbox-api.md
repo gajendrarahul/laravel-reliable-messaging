@@ -21,12 +21,15 @@ Middleware: `inbox.route.middleware` (default `['api']`). **Do not** add session
         'event_type'    => ['from' => 'payload_path', 'path' => 'type'],        // or ['from' => 'header', 'header' => '…'] or null
         'tenant'        => 'route',            // route | host | fixed:<id>  (default resolver behaviour; custom resolver may ignore)
         'max_attempts'  => 12,                 // default: inbox.max_attempts
+        'secrets_shared_by_tenants' => false,  // true accepts one secret for several tenants, see below
         'store_headers' => ['user-agent', 'webhook-id', 'webhook-timestamp', 'content-type'],  // default: content-type, user-agent
     ],
 ],
 ```
 
 Validation at boot: a verifier must be set (there is **no** "none" option), at least one secret (the list may be empty only when the host binds its own `InboundSecretProvider`), and an idempotency strategy named explicitly. There is no default strategy, so `body_hash` is never chosen by accident (OD-21). With the Standard Webhooks verifier the `header` strategy takes `webhook-id` only, because no other header is signed (I-101).
+
+The signature does not cover the tenant. When several tenants can receive (`tenancy.mode` is not `single`, or `inbox.route.tenant_parameter` is on), the boot refuses a source whose secrets come from the configuration, because a request captured on its way to one tenant could be replayed to another (I-102). Bind an `InboundSecretProvider` with a secret per tenant, or give the source a `fixed:<id>` tenant. `secrets_shared_by_tenants => true` accepts the risk, for a sender that has one secret for all tenants.
 
 ## Incoming webhook lifecycle
 

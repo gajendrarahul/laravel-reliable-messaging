@@ -16,7 +16,10 @@ use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\HmacSha256Signer;
 use Gajendrarahul\ReliableMessaging\Infrastructure\Security\StandardWebhooksVerifier;
 use Gajendrarahul\ReliableMessaging\Laravel\ReliableMessagingServiceProvider;
+use Gajendrarahul\ReliableMessaging\Tests\Support\SwitchingTenantManager;
+use Gajendrarahul\ReliableMessaging\Tests\Support\SwitchingTenantResolver;
 use Gajendrarahul\ReliableMessaging\Tests\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /** The container hands out the secrets of a source from the configuration, and a verifier that uses them. */
 final class InboundSecretProviderTest extends TestCase
@@ -116,6 +119,88 @@ final class InboundSecretProviderTest extends TestCase
         (new ReliableMessagingServiceProvider($this->application()))->boot();
 
         $this->addToAssertionCount(1);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function severalTenants(): array
+    {
+        return [
+            'a tenant in the route' => [['inbox.route.tenant_parameter' => true]],
+            'shared mode' => [['tenancy.mode' => 'shared', 'tenancy.resolvers.context' => SwitchingTenantResolver::class]],
+            'separate mode' => [['tenancy.mode' => 'separate', 'tenancy.resolvers' => [
+                'context' => SwitchingTenantResolver::class,
+                'connection' => SwitchingTenantResolver::class,
+                'manager' => SwitchingTenantManager::class,
+            ]]],
+        ];
+    }
+
+    /**
+     * The signature does not cover the tenant, so with one secret for all of them a request
+     * captured on its way to one tenant would be accepted for another.
+     *
+     * @param  array<string, mixed>  $settings
+     */
+    #[DataProvider('severalTenants')]
+    public function test_boot_stops_when_tenants_would_share_the_secrets_of_the_configuration(array $settings): void
+    {
+        $this->several($settings, ['fixed' => [...self::source([self::CURRENT]), 'tenant' => 'fixed:acme'], 'partner' => self::source([self::CURRENT])]);
+
+        $this->expectException(InvalidConfiguration::class);
+        $this->expectExceptionMessage('inbox.sources.partner.secrets');
+
+        (new ReliableMessagingServiceProvider($this->application()))->boot();
+    }
+
+    /**
+     * @param  array<string, mixed>  $settings
+     */
+    #[DataProvider('severalTenants')]
+    public function test_boot_accepts_a_source_of_one_tenant_and_one_that_accepts_the_risk(array $settings): void
+    {
+        $this->several($settings, [
+            'fixed' => [...self::source([self::CURRENT]), 'tenant' => 'fixed:acme'],
+            'partner' => [...self::source([self::CURRENT]), 'secrets_shared_by_tenants' => true],
+        ]);
+
+        (new ReliableMessagingServiceProvider($this->application()))->boot();
+
+        $this->addToAssertionCount(1);
+    }
+
+    /**
+     * @param  array<string, mixed>  $settings
+     */
+    #[DataProvider('severalTenants')]
+    public function test_boot_accepts_several_tenants_with_a_provider_of_the_hosts_own(array $settings): void
+    {
+        $this->several($settings, ['partner' => self::source([])]);
+        $this->application()->instance(InboundSecretProvider::class, new class implements InboundSecretProvider
+        {
+            public function secretsFor(SourceDefinition $source, TenantContext $tenant): InboundSecrets
+            {
+                return new InboundSecrets(new InboundSecret('whsec_'.$tenant->tenantId));
+            }
+        });
+
+        (new ReliableMessagingServiceProvider($this->application()))->boot();
+
+        $this->addToAssertionCount(1);
+    }
+
+    /**
+     * @param  array<string, mixed>  $settings
+     * @param  array<string, mixed>  $sources
+     */
+    private function several(array $settings, array $sources): void
+    {
+        config()->set('reliable-messaging.inbox.sources', $sources);
+
+        foreach ($settings as $key => $value) {
+            config()->set('reliable-messaging.'.$key, $value);
+        }
     }
 
     public function test_boot_leaves_an_application_without_sources_alone(): void

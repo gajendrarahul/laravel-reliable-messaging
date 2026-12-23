@@ -39,6 +39,8 @@ final readonly class SourceDefinition
         public ?string $fixedTenant = null,
         public int $maxAttempts = 12,
         public array $storeHeaders = ['content-type', 'user-agent'],
+        /** The host accepts that a request signed for one tenant also verifies for the others. */
+        public bool $secretsSharedByTenants = false,
     ) {}
 
     /**
@@ -72,6 +74,11 @@ final readonly class SourceDefinition
             throw InvalidConfiguration::forKey($at('max_attempts'), 'must be a whole number from 1 to 50.');
         }
 
+        $shared = $config['secrets_shared_by_tenants'] ?? false;
+        if (! is_bool($shared)) {
+            throw InvalidConfiguration::forKey($at('secrets_shared_by_tenants'), 'must be true or false.');
+        }
+
         [$tenantFrom, $fixedTenant] = self::tenant($config['tenant'] ?? 'route', $at('tenant'));
 
         return new self(
@@ -84,6 +91,7 @@ final readonly class SourceDefinition
             fixedTenant: $fixedTenant,
             maxAttempts: $maxAttempts,
             storeHeaders: self::headers($config['store_headers'] ?? ['content-type', 'user-agent'], $at('store_headers')),
+            secretsSharedByTenants: $shared,
         );
     }
 

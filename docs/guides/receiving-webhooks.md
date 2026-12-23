@@ -132,6 +132,8 @@ A scheme without a signed timestamp has no replay window: only the idempotency k
 
 ## One secret per tenant
 
+With several tenants, each needs its own secret: the signature does not say which tenant a webhook is for, so with a shared one a captured request could be replayed to another tenant. The application does not start when tenants would share the secrets of the configuration. If your sender has only one secret, set `'secrets_shared_by_tenants' => true` on the source, and check in the processor that the message belongs to the tenant.
+
 Bind `InboundSecretProvider` in a service provider to load secrets from your own storage:
 
 <!-- example: secret-provider -->
