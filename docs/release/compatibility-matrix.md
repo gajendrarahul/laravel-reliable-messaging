@@ -37,6 +37,10 @@ The script follows [getting started](../guides/getting-started.md) with that pag
 
 Guzzle 7 and 8 are both supported (OD-26).
 
+## Phase 12: PostgreSQL 16 and 17 (2026-12-24)
+
+The whole suite on the host (PHP 8.6, Laravel 13, Redis, Toxiproxy not used) with `LRM_TEST_DATABASES=pgsql16,pgsql17`: passed, 2674 tests, 35 skipped. This is the first run on these two versions. MySQL was not part of it.
+
 ## PHP × Laravel
 
 | | PHP 8.3 | PHP 8.4 | PHP 8.5 | PHP 8.6 |
@@ -51,7 +55,7 @@ Laravel 11 is not supported. Its security support ended on 2026-03-12 and Compos
 | Engine | Version | Status | Notes |
 |---|---|---|---|
 | PostgreSQL | 18 | Passed (P11) | |
-| PostgreSQL | 17, 16 | Certified (planned) | Nightly matrix |
+| PostgreSQL | 17, 16 | Passed (P12, PHP 8.6 + Laravel 13 only) | Nightly matrix |
 | PostgreSQL | 15 | Passed (P11, PHP 8.3 + Laravel 13 only) | Oldest certified. Community EOL in November 2027. |
 | PostgreSQL | 9.5 – 14 | Runs with a WARNING | Not tested. 14 reached EOL in November 2026. |
 | PostgreSQL | < 9.5 | **Refused** | No SKIP LOCKED |

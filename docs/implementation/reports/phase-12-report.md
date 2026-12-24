@@ -1,6 +1,6 @@
 # Phase 12 Report: Documentation and Public Release
 
-Status: **in progress, not ready for review**. Nothing is committed, tagged or published. Date: 2026-12-23.
+Status: **in progress, not ready for review**. Nothing is tagged or published. Date: 2026-12-24.
 
 ## Completed functionality
 
@@ -58,15 +58,15 @@ The Prometheus adapter runs against a stand-in for `promphp/prometheus_client_ph
 
 | Item | State |
 |---|---|
-| CI matrix green | The push matrix passed on `9bcd460` (2026-12-24). Nightly matrix not confirmed; PostgreSQL 16 and 17 never run |
+| CI matrix green | The push matrix passed on `7803ca4`. The nightly matrix passed on `34cceef` (2026-12-23), which predates the security fixes. PostgreSQL 16 and 17 pass locally (2026-12-24, PHP 8.6, Laravel 13, 2674 tests, 35 skipped) and are now in the nightly matrix, which has not run with them yet |
 | Long concurrency, failure and chaos runs within 7 days | Yes, 2026-12-23, PostgreSQL 18 and MySQL 8.4 ("Long runs" below). Valid until 2026-12-30, or until the worker code changes |
 | Security suite, canary | Pass (in `composer ci`) |
-| `composer audit` clean | The local, git-ignored lock file has new advisories; a fresh resolve has none. Run `composer update` |
+| `composer audit` clean | Yes, 2026-12-24, after `composer update` of the local lock file |
 | PHPStan, Pint, deptrac | Pass |
 | Mutation MSI ≥ 75% | 87% in P11; Infection is still removed (OD-24) |
-| Coverage thresholds (S12) | Not measured |
+| Coverage thresholds (S12) | Met, 2026-12-24: line coverage `src/Domain` 96.4%, `src/Application` 93.6%, overall 94.6% (PHP 8.3, pcov, PostgreSQL 18 and MySQL 8.4; code run only in child processes is not counted) |
 | S1–S19 | S11 and S16 partly met; no written waiver |
-| Open implementation findings | I-07 (PostgreSQL 16 and 17), I-48 |
+| Open implementation findings | I-48 (I-07 resolved 2026-12-24) |
 | Open decisions | Those listed in `status.md` |
 | Benchmarks on the reference environment | No |
 | README guarantees, receiver guide against the real signer, CHANGELOG | Done |
