@@ -1,6 +1,6 @@
 # Test databases (and Redis) for Laravel Reliable Messaging. Not for production use.
 #
-#   docker compose -f docker-compose.test.yml up -d --wait            # all four
+#   docker compose -f docker-compose.test.yml up -d --wait            # all of them
 #   docker compose -f docker-compose.test.yml up -d --wait pgsql18    # one
 #
 # Images are pinned by digest (resolved 2026-12-11; versions in the comments).
@@ -45,6 +45,20 @@ services:
     <<: *postgres
     image: postgres:15@sha256:868b5ee219026c0f34c99d696d4494ccb3705cf1a18bed1e0b9de64d9c011ccd # 15.20
     ports: ["54315:5432"]
+
+  pgsql16:
+    <<: *postgres
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+    ports: ["54316:5432"]
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  pgsql17:
+    <<: *postgres
+    image: postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+    ports: ["54317:5432"]
+    tmpfs:
+      - /var/lib/postgresql/data
 
   pgsql18:
     <<: *postgres

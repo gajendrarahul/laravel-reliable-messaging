@@ -18,7 +18,7 @@
 ```bash
 composer ci
 docker compose -f docker-compose.test.yml up -d --wait
-LRM_TEST_DATABASES=pgsql15,pgsql18,mysql84,mysql9 composer test
+LRM_TEST_DATABASES=pgsql15,pgsql16,pgsql17,pgsql18,mysql84,mysql9 composer test
 ```
 
 Update [`CHANGELOG.md`](CHANGELOG.md) under "Unreleased".

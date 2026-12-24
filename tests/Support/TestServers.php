@@ -12,6 +12,8 @@ final class TestServers
 {
     private const SERVERS = [
         'pgsql15' => ['driver' => 'pgsql', 'port' => 54315],
+        'pgsql16' => ['driver' => 'pgsql', 'port' => 54316],
+        'pgsql17' => ['driver' => 'pgsql', 'port' => 54317],
         'pgsql18' => ['driver' => 'pgsql', 'port' => 54318],
         'mysql84' => ['driver' => 'mysql', 'port' => 33084],
         'mysql9' => ['driver' => 'mysql', 'port' => 33090],

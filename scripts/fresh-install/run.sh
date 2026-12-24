@@ -24,6 +24,8 @@ export DB_HOST=127.0.0.1 DB_DATABASE=lrm_test DB_USERNAME=lrm DB_PASSWORD=lrm
 for database in "$@"; do
     case "$database" in
         pgsql15) export DB_CONNECTION=pgsql DB_PORT=54315 ;;
+        pgsql16) export DB_CONNECTION=pgsql DB_PORT=54316 ;;
+        pgsql17) export DB_CONNECTION=pgsql DB_PORT=54317 ;;
         pgsql18) export DB_CONNECTION=pgsql DB_PORT=54318 ;;
         mysql84) export DB_CONNECTION=mysql DB_PORT=33084 ;;
         mysql9) export DB_CONNECTION=mysql DB_PORT=33090 ;;

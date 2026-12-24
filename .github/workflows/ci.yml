@@ -44,7 +44,7 @@ jobs:
           # The PHP floor is 8.3. Laravel 11 was dropped before 1.0 (ACR-001).
           if full:
               combos = [(p, l) for p in ("8.3", "8.4", "8.5") for l in ("12", "13")]
-              deps = {"stable": ["pgsql15", "pgsql18", "mysql84", "mysql9"], "lowest": ["pgsql15", "mysql84"]}
+              deps = {"stable": ["pgsql15", "pgsql16", "pgsql17", "pgsql18", "mysql84", "mysql9"], "lowest": ["pgsql15", "mysql84"]}
           else:
               combos = [("8.3", "12"), ("8.3", "13"), ("8.5", "12"), ("8.5", "13")]
               deps = {"stable": ["pgsql18", "mysql84"]}

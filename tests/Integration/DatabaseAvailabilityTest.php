@@ -23,6 +23,8 @@ final class DatabaseAvailabilityTest extends TestCase
     /** @var array<string, array{driver: string, port: int, major: string}> */
     private const SERVERS = [
         'pgsql15' => ['driver' => 'pgsql', 'port' => 54315, 'major' => '15'],
+        'pgsql16' => ['driver' => 'pgsql', 'port' => 54316, 'major' => '16'],
+        'pgsql17' => ['driver' => 'pgsql', 'port' => 54317, 'major' => '17'],
         'pgsql18' => ['driver' => 'pgsql', 'port' => 54318, 'major' => '18'],
         'mysql84' => ['driver' => 'mysql', 'port' => 33084, 'major' => '8.4'],
         'mysql9' => ['driver' => 'mysql', 'port' => 33090, 'major' => '9'],
