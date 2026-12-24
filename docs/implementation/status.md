@@ -22,14 +22,25 @@ Last updated: 2026-12-24 (**Phase 12 is in progress; the work so far is pushed**
 
 Report: [phase-12](reports/phase-12-report.md). Read it first. Guides, `README.md`, `SECURITY.md`, the `Documentation` test suite and `scripts/fresh-install.sh` are written; `composer ci` passes on Guzzle 7 and 8 (2547 tests, 32 skipped), and the lowest dependencies pass.
 
-**Next**
+**Next: S16 on MySQL** (stopped here on 2026-12-24). S16 passes on PostgreSQL 18: 1,000,000 deliveries, 0% memory growth. MySQL 8.4 has not been run at that size. After `git pull` and `composer install`:
+
+```bash
+docker stop lrm-test-mysql84-1   # only if it is running: the script needs its port, 33084
+scripts/memory-soak.sh mysql84 benchmarks/results/<date>-s16-<machine>
+```
+
+It took about 3 hours 40 minutes on PostgreSQL. Keep the machine awake: time asleep counts towards the 8 hour limit. Do not run other tests on that port meanwhile. It passes when `delivered` is 1,000,000 and `rss_growth` is below 5%. Then record it in `benchmarks/results/2026-12-24-s16-wsl2/README.md`, the phase-12 report and here.
+
+Also check the first nightly CI run on `7faed4c` or later: it is the first with PostgreSQL 16 and 17.
+
+**Done and open items**
 1. OD-26 is done: Guzzle 7 and 8 both work, and a new Laravel 13 application installs the package from GitHub (checked 2026-12-23).
    - Guzzle advisory GHSA-jxpx-53gf-mvvw (2026-12-23): the package is not affected, because it always sets `proxy` (`PinnedConnectionTest` covers `$_SERVER['HTTP_PROXY']`). The minimums are now 7.19.1 and 8.8.1; pushed as `e4c6f7d`. `composer ci` passes on both, the lowest dependencies pass, and GitHub CI passed on `e4c6f7d` (2026-12-23). The full nightly matrix had not yet run on it.
 
 Running `composer ci` here needs free memory (7.6 GB in WSL, `/tmp` and the test databases are in RAM). When memory runs out, the concurrency tests time out or MySQL is killed (exit 137).
 2. Task 2 is done (2026-12-23): the specification describes the code (I-98). It found one bug, I-99, now fixed: a synchronous listener that left a transaction open made the outbox worker send webhooks it could not record.
 3. The long chaos, soak and network flapping runs passed on `pgsql18` and `mysql84` (2026-12-23, phase-12 report); repeat them if the workers change or after 2026-12-30. The security reviews are done (2026-12-23): I-100 to I-102 are fixed in `8c0b240`, `d478254` and `00978b7`, with tests for T10 and T22 in `bb3a8b6`. They do not touch the workers, so the long runs still count. The fresh install passes on PHP 8.3, 8.4 and 8.5 with Laravel 12 and 13 (2026-12-24, `9bcd460`), and GitHub CI passed on that commit. Before tagging: the open items of the release checklist in the phase-12 report.
-   - 2026-12-24: PostgreSQL 16 and 17 added and passing (I-07 resolved), line coverage meets S12 (94.6% overall), `composer audit` clean. Open before a release candidate: a nightly run on the current code, S11 and S16 (met or waived), Infection (OD-24), benchmarks on the reference environment, I-48 and the open decisions below.
+   - 2026-12-24: PostgreSQL 16 and 17 added and passing (I-07 resolved), line coverage meets S12 (94.6% overall), `composer audit` clean. Open before a release candidate: a nightly run on the current code, S11 (met or waived), S16 on MySQL, Infection (OD-24), benchmarks on the reference environment, I-48 and the open decisions below.
 4. OD-02 is decided (2026-12-23): MIT, copyright Gajendra K Mahato.
 5. The security contact is decided (2026-12-23): GitHub private vulnerability reporting, which is enabled on the repository.
 
@@ -46,7 +57,7 @@ Done: S1, S2, S3, C7 soaks, FI-9, FI-11, runbook rehearsal, EXPLAIN tests, mutat
 **Not done**
 1. OD-25 is fixed (option a in `UrlPolicy`, commit `d140494`; maintainer to confirm) and Laravel 12 lowest passes (2026-12-21, 2522 tests, 25 skipped, PHPStan clean). Laravel 13 on PHP 8.3, 8.4 and 8.5 was rerun on the fixed tree and passes (2522 tests, 25 skipped). Laravel 12.77 with stable dependencies passes on PHP 8.4 and 8.5 (2522 tests, 25 skipped, 17 of them IDN tests that skip without `intl`; with `intl`, Security and Unit pass with 0 skipped; `MATRIX_REQUIRE='orchestra/testbench:^10.0' scripts/matrix.sh ...`, `pgsql18` and `mysql84`; 2026-12-21). Not run at all: PostgreSQL 16 and 17, anything with `intl` installed.
 2. `docs/release/compatibility-matrix.md` lists the runs above; cells not run still say "planned".
-3. S16 was run to about 179k to 200k deliveries, not 1M.
+3. S16 was run to about 179k to 200k deliveries, not 1M (since then run to 1M on PostgreSQL, see Phase 12).
 4. Phase 11 is accepted. CI on `main` has not been checked yet.
 
 Practical notes: the test containers (`lrm-test-*`) keep their data on tmpfs and stop when Docker or WSL restarts: `docker start lrm-test-pgsql18-1 lrm-test-mysql84-1 lrm-test-redis-1 lrm-test-toxiproxy-1`. Run phpunit with `</dev/null`. Do not run two database test runs at once.

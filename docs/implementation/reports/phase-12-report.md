@@ -65,7 +65,7 @@ The Prometheus adapter runs against a stand-in for `promphp/prometheus_client_ph
 | PHPStan, Pint, deptrac | Pass |
 | Mutation MSI ≥ 75% | 87% in P11; Infection is still removed (OD-24) |
 | Coverage thresholds (S12) | Met, 2026-12-24: line coverage `src/Domain` 96.4%, `src/Application` 93.6%, overall 94.6% (PHP 8.3, pcov, PostgreSQL 18 and MySQL 8.4; code run only in child processes is not counted) |
-| S1–S19 | S11 and S16 partly met; no written waiver |
+| S1–S19 | S11 partly met. S16 met on PostgreSQL 18 (2026-12-24: 1,000,000 deliveries, 0% growth, [results](../../../benchmarks/results/2026-12-24-s16-wsl2/README.md)); MySQL 8.4 not run at that size. No written waiver |
 | Open implementation findings | I-48 (I-07 resolved 2026-12-24) |
 | Open decisions | Those listed in `status.md` |
 | Benchmarks on the reference environment | No |

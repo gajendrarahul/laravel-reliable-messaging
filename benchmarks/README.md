@@ -28,7 +28,7 @@ flagged in the environment file if the database is not on its production durabil
 
 - The warm-up is 5 s (plan: 60 s), the window 15 s (plan: 5 minutes), and the terminal dataset 1M rows
   (plan: 10M) for B11 and B12. A longer run is `--warmup=60 --window=300 --terminal=10000000`.
-- B6 runs 200,000 deliveries in the baseline (S16 says 1M); `--deliveries=1000000` is the full run.
+- B6 runs 200,000 deliveries in the baseline (S16 says 1M); `scripts/memory-soak.sh` is the full run, on one engine.
 - The transport is an in-process fake that answers immediately, so the figures are the database path and
   the PHP overhead, not network or TLS. The plan's local stub receiver is not used.
 - The largest payload is 240 KiB, not 256 KiB: a 256 KiB body is over the package's own payload limit once
@@ -43,7 +43,7 @@ flagged in the environment file if the database is not on its production durabil
   machine did, and S15 on the reference environment remains to be measured there.
 - B6 in the baseline is one worker over 200,000 deliveries planned, and the PostgreSQL run stopped at
   178,958 because the laptop suspended and the wall clock passed the run's cap (`LRM_BENCH_MEMORY_MAX_SECONDS`).
-  Memory did not move in either run, but S16's 1,000,000 deliveries was not run.
+  Memory did not move in either run. The 1,000,000 deliveries of S16 came later: `results/2026-12-24-s16-wsl2`.
 - The worker of B6 uses a transport that keeps nothing. The test `FakeTransport` records every request, so it
   grows without limit and would read as a leak in the worker; B3 to B11 use that recording fake, which
   only costs memory, not time worth measuring against a database round trip, and B3 to B11 do not read memory.
