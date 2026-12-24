@@ -25,4 +25,4 @@ Update [`CHANGELOG.md`](CHANGELOG.md) under "Unreleased".
 
 ## Security
 
-Do not report vulnerabilities in public issues. The private reporting channel will be defined before the first release (docs/release/release-checklist.md).
+Do not report vulnerabilities in public issues. See [`SECURITY.md`](SECURITY.md) for the private reporting channel.
