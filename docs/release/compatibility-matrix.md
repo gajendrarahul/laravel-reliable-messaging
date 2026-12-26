@@ -1,6 +1,6 @@
 # Compatibility Matrix
 
-Status: **planned**. P0 verifies the Composer resolution and P11 verifies the test results. Columns marked "planned" must be updated with real CI evidence before release.
+Status: **tested**. The full matrix passed on GitHub on 2026-12-26 (below).
 
 Phase 11 evidence (2026-12-21). All rows were run on the tree that has the OD-25 fix. Each run is the whole suite in Docker with `scripts/matrix.sh` (images from `docker/php/Dockerfile`, no `intl` extension, Redis up, Toxiproxy not reachable so the 8 `NetworkFaultTest` cases skip), against PostgreSQL 18 and MySQL 8.4 unless a row says otherwise. Logs: `build/matrix/` (not committed).
 
@@ -17,7 +17,7 @@ Phase 11 evidence (2026-12-21). All rows were run on the tree that has the OD-25
 
 Fixed (OD-25): `UrlPolicy` used `function_exists('idn_to_ascii')`, which `symfony/polyfill-intl-idn` also defines, and the lowest set resolves that polyfill to v1.15.0, which accepts hosts that `intl` rejects (bad punycode, zero-width joiner, mixed right-to-left text). It now checks `extension_loaded('intl')`, so without the extension a non-ASCII host is refused. The IDN conversion tests skip without `intl`.
 
-Not run in Phase 11: PostgreSQL 16 and 17, the lowest set against PostgreSQL 15 and MySQL 8.4 as CI does it (CI has not run this phase), and anything with `intl` installed or Toxiproxy reachable. The table below stays "planned" for every cell that was not run.
+Not run in Phase 11: PostgreSQL 16 and 17, the lowest set against PostgreSQL 15 and MySQL 8.4 as CI does it (CI has not run this phase), and anything with `intl` installed or Toxiproxy reachable.
 
 Local evidence so far (P1, 2026-12-11): the full suite passes on PHP 8.3 with Laravel 12.77.0 (lowest) and 13.46.0 (stable), and on PHP 8.6 with Laravel 13, each against PostgreSQL 15 and 18 and MySQL 8.4 and 9. CI has not run yet.
 
@@ -31,7 +31,7 @@ Local evidence so far (P1, 2026-12-11): the full suite passes on PHP 8.3 with La
 | Laravel 13.49.0, Guzzle 8.8.1, on PHP 8.3, 8.4 and 8.5 | passed (plain `composer require`) |
 | Laravel 13, PHP 8.6 | not run: the image of `docker/php/Dockerfile` does not build on `php:8.6-cli` |
 
-All six were run on `9bcd460`, which has the fixes of the security reviews.
+All six were run on `9bcd460`, which has the fixes of the security reviews, and passed again on `17cf2e2` (2026-12-26).
 
 The script follows [getting started](../guides/getting-started.md) with that page's own samples.
 
@@ -41,12 +41,21 @@ Guzzle 7 and 8 are both supported (OD-26).
 
 The whole suite on the host (PHP 8.6, Laravel 13, Redis, Toxiproxy not used) with `LRM_TEST_DATABASES=pgsql16,pgsql17`: passed, 2674 tests, 35 skipped. This is the first run on these two versions. MySQL was not part of it.
 
+## Phase 12: full matrix on GitHub (2026-12-26)
+
+[All 52 jobs passed](https://github.com/gajendrarahul/laravel-reliable-messaging/actions/runs/51973382800) on `17cf2e2`. PHP 8.3, 8.4 and 8.5, each with Laravel 12 and 13:
+
+- stable dependencies on PostgreSQL 15, 16, 17 and 18 and MySQL 8.4 and 9;
+- lowest dependencies on PostgreSQL 15 and MySQL 8.4.
+
+PHP 8.6 with Laravel 13 passed on PostgreSQL 18 only. The other two jobs are static analysis and mutation testing.
+
 ## PHP × Laravel
 
 | | PHP 8.3 | PHP 8.4 | PHP 8.5 | PHP 8.6 |
 |---|---|---|---|---|
-| Laravel 12 | lowest: passed (P11) | passed (P11, stable) | passed (P11, stable) | ✗ (not declared by Laravel) |
-| Laravel 13 | passed (P11, 2026-12-17) | passed (P11) | passed (P11) | passed locally, allowed-failure in CI |
+| Laravel 12 | passed (CI) | passed (CI) | passed (CI) | ✗ (not declared by Laravel) |
+| Laravel 13 | passed (CI) | passed (CI) | passed (CI) | passed on PostgreSQL 18, allowed-failure in CI |
 
 Laravel 11 is not supported. Its security support ended on 2026-03-12 and Composer refuses to install it by default (ACR-001, decided 2026-12-11).
 
@@ -54,13 +63,13 @@ Laravel 11 is not supported. Its security support ended on 2026-03-12 and Compos
 
 | Engine | Version | Status | Notes |
 |---|---|---|---|
-| PostgreSQL | 18 | Passed (P11) | |
-| PostgreSQL | 17, 16 | Passed (P12, PHP 8.6 + Laravel 13 only) | Nightly matrix |
-| PostgreSQL | 15 | Passed (P11, PHP 8.3 + Laravel 13 only) | Oldest certified. Community EOL in November 2027. |
+| PostgreSQL | 18 | Passed (CI) | |
+| PostgreSQL | 17, 16 | Passed (CI) | Nightly matrix |
+| PostgreSQL | 15 | Passed (CI) | Oldest certified. Community EOL in November 2027. |
 | PostgreSQL | 9.5 – 14 | Runs with a WARNING | Not tested. 14 reached EOL in November 2026. |
 | PostgreSQL | < 9.5 | **Refused** | No SKIP LOCKED |
-| MySQL | 9.x (latest Innovation) | Passed (P11, 9.7.4, PHP 8.3 + Laravel 13 only) | EXPLAIN FORMAT=JSON defaults to format 2 here |
-| MySQL | 8.4 LTS | Passed (P11) | |
+| MySQL | 9.x (latest Innovation) | Passed (CI) | EXPLAIN FORMAT=JSON defaults to format 2 here |
+| MySQL | 8.4 LTS | Passed (CI) | |
 | MySQL | 8.0.1 – 8.0.x | Runs with a WARNING | EOL April 2026, not tested |
 | MySQL | < 8.0.1 | **Refused** | No SKIP LOCKED |
 | MariaDB | any | **Refused** | OD-03 |
@@ -88,16 +97,19 @@ This is the `composer.json` in the repository. Every constraint was resolved wit
   "php": "^8.3",
   "ext-curl": "*", "ext-json": "*", "ext-mbstring": "*", "ext-openssl": "*",
   "guzzlehttp/guzzle": "^7.19.1 || ^8.8.1",
+  "guzzlehttp/psr7": "^2.13.8 || ^3.6.2",
   "illuminate/console":   "^12.0 || ^13.0",
   "illuminate/contracts": "^12.0 || ^13.0",
   "illuminate/database":  "^12.0 || ^13.0",
   "illuminate/http":      "^12.0 || ^13.0",
   "illuminate/support":   "^12.0 || ^13.0",
+  "psr/http-message": "^1.1 || ^2.0",
   "psr/log": "^3.0",
   "ramsey/uuid": "^4.7"
 },
 "require-dev": {
   "deptrac/deptrac": "^4.7",
+  "infection/infection": "^0.35.16",
   "larastan/larastan": "^3.9",
   "laravel/pint": "^1.24",
   "orchestra/testbench": "^10.0 || ^11.0",

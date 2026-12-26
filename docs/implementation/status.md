@@ -22,9 +22,11 @@ Last updated: 2026-12-26 (**Phase 12 is in progress; the work so far is pushed**
 
 Report: [phase-12](reports/phase-12-report.md). Read it first. Guides, `README.md`, `SECURITY.md`, the `Documentation` test suite and `scripts/fresh-install.sh` are written; `composer ci` passes on Guzzle 7 and 8 (2547 tests, 32 skipped), and the lowest dependencies pass.
 
-**Next: the test database ports, then the open items under 3.** S16 is met on both engines: 1,000,000 deliveries without memory growth on PostgreSQL 18 (2026-12-24) and MySQL 8.4 (2026-12-26, [results and caveats](../../benchmarks/results/2026-12-26-s16-linux-i5-4210u/README.md)).
+**Next: the maintainer approves the version and the tag.** Everything else on the release checklist is done or waived (phase-12 report). Suggested: `v1.0.0-rc.1` first, `v1.0.0` after a few days. Nothing is tagged or published.
 
-The nightly matrix passed with PostgreSQL 16 and 17 on `026622b` (2026-12-24 and 2026-12-26). On 2026-12-25 one job failed because port 33090 was already in use on the runner. The test database ports (33084, 33090, 54315 to 54318) are inside Linux's range for outgoing connections (32768 to 60999), so this can happen again. Proposed, not done: move them below 32768 (`docker-compose.test.yml`, `TestServers`, `DatabaseAvailabilityTest`, `scripts/`, CI and the docs that name them).
+2026-12-26, on `17cf2e2`: the full GitHub matrix (52 jobs), the long runs on both engines and the fresh installs pass. S16 is met on both engines, S15 is waived (OD-27). The full matrix found one bug, now fixed: a claim cancelled by a deadlock ended the worker.
+
+When the release is approved: change "Not released yet" in `README.md`, the "not on Packagist yet" steps in `docs/guides/getting-started.md` and the version section of `CHANGELOG.md`, then tag and push. The maintainer submits the package on packagist.org.
 
 **Done and open items**
 1. OD-26 is done: Guzzle 7 and 8 both work, and a new Laravel 13 application installs the package from GitHub (checked 2026-12-23).
@@ -32,8 +34,8 @@ The nightly matrix passed with PostgreSQL 16 and 17 on `026622b` (2026-12-24 and
 
 Running `composer ci` here needs free memory (7.6 GB in WSL, `/tmp` and the test databases are in RAM). When memory runs out, the concurrency tests time out or MySQL is killed (exit 137).
 2. Task 2 is done (2026-12-23): the specification describes the code (I-98). It found one bug, I-99, now fixed: a synchronous listener that left a transaction open made the outbox worker send webhooks it could not record.
-3. The long chaos, soak and network flapping runs passed on `pgsql18` and `mysql84` (2026-12-23, phase-12 report); repeat them if the workers change or after 2026-12-30. The security reviews are done (2026-12-23): I-100 to I-102 are fixed in `8c0b240`, `d478254` and `00978b7`, with tests for T10 and T22 in `bb3a8b6`. They do not touch the workers, so the long runs still count. The fresh install passes on PHP 8.3, 8.4 and 8.5 with Laravel 12 and 13 (2026-12-24, `9bcd460`), and GitHub CI passed on that commit. Before tagging: the open items of the release checklist in the phase-12 report.
-   - 2026-12-24: PostgreSQL 16 and 17 added and passing (I-07 resolved), line coverage meets S12 (94.6% overall), `composer audit` clean. Open before a release candidate: S11 (met or waived), Infection (OD-24), benchmarks on the reference environment, I-48 and the open decisions below.
+3. The long chaos, soak and network flapping runs passed on `pgsql18` and `mysql84` (2026-12-23, phase-12 report); repeat them if the workers change or after 2026-12-30. The security reviews are done (2026-12-23): I-100 to I-102 are fixed in `8c0b240`, `d478254` and `00978b7`, with tests for T10 and T22 in `bb3a8b6`. They do not touch the workers, so the long runs still count. The fresh install passes on PHP 8.3, 8.4 and 8.5 with Laravel 12 and 13 (2026-12-24, `9bcd460`), and GitHub CI passed on that commit. The long runs were repeated on 2026-12-26.
+   - 2026-12-24: PostgreSQL 16 and 17 added and passing (I-07 resolved), line coverage meets S12 (94.6% overall), `composer audit` clean. The items that were open then are closed (2026-12-26).
 4. OD-02 is decided (2026-12-23): MIT, copyright Gajendra K Mahato.
 5. The security contact is decided (2026-12-23): GitHub private vulnerability reporting, which is enabled on the repository.
 
@@ -79,9 +81,7 @@ On the WSL machine (Docker Desktop style networking) the Toxiproxy container is 
 
 ## Waiting on the maintainer
 
-- OD-04: how long a delivery may keep being deferred (not built; `outbox.deferred_age` is INFO until it is decided).
-- I-48: whether to list `guzzlehttp/psr7` and `psr/http-message` in `composer.json` (needs an ADR).
-- Review of choices made during implementation: OD-10, OD-12, OD-14, OD-15, OD-17, OD-18, OD-19 and OD-20 in [open-decisions](../architecture/open-decisions.md).
+- The version number, the tag, Packagist and the release notes. Each needs approval.
 
 ## Setting up another machine
 

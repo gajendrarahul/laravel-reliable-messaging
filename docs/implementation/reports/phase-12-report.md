@@ -1,6 +1,6 @@
 # Phase 12 Report: Documentation and Public Release
 
-Status: **in progress, not ready for review**. Nothing is tagged or published. Date: 2026-12-24.
+Status: **ready for review**. Nothing is tagged or published. Date: 2026-12-26.
 
 ## Completed functionality
 
@@ -23,7 +23,7 @@ Status: **in progress, not ready for review**. Nothing is tagged or published. D
 
 ## Database changes
 
-None.
+New nullable column `outbox_deliveries.deferred_since` in the existing migration stub (OD-04). Nothing is released, so there is no upgrade migration.
 
 ## Tests executed and results
 
@@ -43,32 +43,41 @@ The Prometheus adapter runs against a stand-in for `promphp/prometheus_client_ph
 1. **OD-26, fixed:** a new Laravel 13 application could not install the package.
 2. An application with an inbox source whose secret is empty does not boot, `composer install` included. This is the intended check; the guides say so.
 3. A configuration section with keys left out is refused, so the guides show whole sections.
-4. The `EndpointChanges` docblock shows `new EndpointChanges`, but the constructor is private. The guide uses `EndpointChanges::none()`; the docblock is not fixed.
+4. The `EndpointChanges` docblock shows `new EndpointChanges`, but the constructor is private. Fixed on 2026-12-26 (`4ea7bbc`).
 5. **I-99, fixed:** the specification promised a check for open transactions after every item, and the outbox worker had none. A synchronous listener that left a transaction open made the worker send webhooks it could not record. `TransactionGuard` now rolls it back and logs it; `ListenerLeavesTransactionOpenTest` covers both engines.
+6. **A claim cancelled by a deadlock ended the worker, fixed (`17cf2e2`).** The full matrix on `dcb6315` (2026-12-26) had one failure, `SettleRaceTest` with PHP 8.5, Laravel 13 and `mysql84`: InnoDB cancelled a claim (error 1213). The claim is now tried again, five times in all. `ClaimDeadlockTest` simulates the error on both engines. The real deadlock was not reproduced in eight local runs of `SettleRaceTest`, and which transactions caused it is not known.
+
+## Decided and built on 2026-12-26
+
+- **OD-04:** a delivery that a closed gate has held back for `delivery.max_deferral_seconds` (7 days) is dead-lettered with `deferral_expired` (`a476640`).
+- **I-48:** `guzzlehttp/psr7` and `psr/http-message` are listed (ADR-023, `98c90bd`).
+- **OD-24:** mutation testing is back, with a nightly job (`09afae2`).
+- **OD-27:** S15 is waived for v1.0.
+- The test databases use ports below 32768 (`aa25107`). `benchmarks/` and `scripts/` are no longer in the package (`4ea7bbc`).
 
 ## Acceptance criteria
 
 | | Result |
 |---|---|
-| Release checklist complete | **No** (below) |
-| Fresh-install test green on the matrix | Yes, 2026-12-24: PHP 8.3, 8.4 and 8.5 with Laravel 12 and 13, on PostgreSQL 18 and MySQL 8.4. PHP 8.6 (optional) not run |
+| Release checklist complete | Yes, except the publication steps, which need approval (below) |
+| Fresh-install test green on the matrix | Yes, 2026-12-24 and again on 2026-12-26 (`17cf2e2`): PHP 8.3, 8.4 and 8.5 with Laravel 12 and 13, on PostgreSQL 18 and MySQL 8.4. PHP 8.6 (optional) not run |
 | Docs match the behavior | The new guides are tested. The specification was compared with the code and corrected (task 2, I-98). The one bug it found, I-99, is fixed |
 
 ### Release checklist
 
 | Item | State |
 |---|---|
-| CI matrix green | The push matrix passed on `7803ca4`. The nightly matrix, now with PostgreSQL 16 and 17, passed on `026622b` on 2026-12-24 and 2026-12-26. On 2026-12-25 one job (PHP 8.4, Laravel 13, `mysql9`) failed on the same commit before any test ran: port 33090 was already in use on the runner |
-| Long concurrency, failure and chaos runs within 7 days | Yes, 2026-12-23, PostgreSQL 18 and MySQL 8.4 ("Long runs" below). Valid until 2026-12-30, or until the worker code changes |
+| CI matrix green | Yes, 2026-12-26 on `17cf2e2`: the push matrix and the [full matrix](https://github.com/gajendrarahul/laravel-reliable-messaging/actions/runs/51973382800), 52 jobs. 2,154 tests passed in the PHP 8.5, Laravel 13, `mysql84` job. The run before it, on `dcb6315`, had the failure described above |
+| Long concurrency, failure and chaos runs within 7 days | Yes, 2026-12-26 on `17cf2e2`, PostgreSQL 18 and MySQL 8.4 ("Long runs" below). Valid until 2027-01-02, or until the worker code changes |
 | Security suite, canary | Pass (in `composer ci`) |
-| `composer audit` clean | Yes, 2026-12-24, after `composer update` of the local lock file |
+| `composer audit` clean | Yes, 2026-12-26 |
 | PHPStan, Pint, deptrac | Pass |
-| Mutation MSI ≥ 75% | 87% in P11; Infection is still removed (OD-24) |
-| Coverage thresholds (S12) | Met, 2026-12-24: line coverage `src/Domain` 96.4%, `src/Application` 93.6%, overall 94.6% (PHP 8.3, pcov, PostgreSQL 18 and MySQL 8.4; code run only in child processes is not counted) |
-| S1–S19 | S11 partly met. S16 met on PostgreSQL 18 (2026-12-24: 1,000,000 deliveries, 0% growth, [results](../../../benchmarks/results/2026-12-24-s16-wsl2/README.md)); and on MySQL 8.4 (2026-12-26: 1,000,000 deliveries, no growth; the machine swapped, so read the [notes](../../../benchmarks/results/2026-12-26-s16-linux-i5-4210u/README.md)). No written waiver for S11 |
-| Open implementation findings | I-48 (I-07 resolved 2026-12-24) |
-| Open decisions | Those listed in `status.md` |
-| Benchmarks on the reference environment | No |
+| Mutation MSI ≥ 75% | 87%, 2026-12-26: 1,264 of 1,444 mutants killed in the full matrix on `17cf2e2` |
+| Coverage thresholds (S12) | Met, 2026-12-24: line coverage `src/Domain` 96.4%, `src/Application` 93.6%, overall 94.6% (PHP 8.3, pcov, PostgreSQL 18 and MySQL 8.4; code run only in child processes is not counted). Not measured again after the changes of 2026-12-26 |
+| S1–S19 | S11 met (full matrix above). S15 waived in writing (OD-27). S16 met on PostgreSQL 18 (2026-12-24: 1,000,000 deliveries, 0% growth, [results](../../../benchmarks/results/2026-12-24-s16-wsl2/README.md)) and on MySQL 8.4 (2026-12-26: 1,000,000 deliveries, no growth; the machine swapped, so read the [notes](../../../benchmarks/results/2026-12-26-s16-linux-i5-4210u/README.md)) |
+| Open implementation findings | None (I-07 resolved 2026-12-24, I-48 on 2026-12-26) |
+| Open decisions | None: the maintainer decided OD-04 and accepted the others on 2026-12-26 |
+| Benchmarks on the reference environment | Not run; waived for v1.0 (OD-27) |
 | README guarantees, receiver guide against the real signer, CHANGELOG | Done |
 | SECURITY.md contact | Done: GitHub private vulnerability reporting, enabled on the repository |
 | Docs reconciled | Done, 2026-12-23 (I-98) |
@@ -97,6 +106,16 @@ Native Linux, 4 cores, PHP 8.4, Guzzle 8.8.1. Product code as of `20e10ec`, whic
 
 FI-8 had only been covered with a scripted endpoint. `NetworkFlappingTest` is new and is its first run through Toxiproxy. FI-1 to FI-7, FI-9 and FI-11 ran in `composer ci` the same day. PostgreSQL 15 and MySQL 9 were not part of the long runs.
 
+### Repeated on 2026-12-26
+
+The worker code changed (deferral limit, claim retry), so all three were repeated on `17cf2e2`, on the same kind of setup (native Linux, 4 threads, PHP 8.4, both engines at the same time).
+
+| Run | PostgreSQL 18 | MySQL 8.4 |
+|---|---|---|
+| Chaos, 900 s | passed, 15:10, 47,331 assertions | passed, 15:11, 47,241 assertions |
+| Deadlock soak, 600 s | passed, 26:30, no deadlock | passed, 31:15, no deadlock |
+| Network flapping, 600 s | passed, 10:10, 51,666 assertions | passed, 10:07, 52,560 assertions |
+
 ## Security reviews (2026-12-23)
 
 | Review | Result |
@@ -109,6 +128,6 @@ I-100 to I-102 can stop an application that started before, or block an address 
 
 ## Remaining work
 
-The open items of the release checklist above, then the release candidate.
+The version, the tag, Packagist and the release notes, each after the maintainer's approval.
 
-## Ready for review: no
+## Ready for review: yes
