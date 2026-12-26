@@ -27,7 +27,7 @@ v1.0 is releasable only when every criterion below holds. Each one names its ver
 |---|---|---|
 | S10 | PHPStan level 9 with no baseline entries for `src/` | CI |
 | S11 | The full suite is green on the matrix: PHP 8.3/8.4/8.5 × Laravel 12/13 × PostgreSQL 15/18 × MySQL 8.4/9.x | CI matrix ([compatibility-matrix](../release/compatibility-matrix.md)) |
-| S12 | Line coverage ≥ 90% for `src/Domain` and `src/Application`, and ≥ 80% overall. Mutation score indicator ≥ 75% for `src/Domain` (Infection; not run in CI at present, OD-24) | CI reports |
+| S12 | Line coverage ≥ 90% for `src/Domain` and `src/Application`, and ≥ 80% overall. Mutation score indicator ≥ 75% for `src/Domain` (Infection, nightly) | CI reports |
 | S13 | deptrac reports 0 violations | CI |
 
 ## Performance (targets, not results)
@@ -37,7 +37,7 @@ Targets are validated by the [performance-testing](../testing/performance-testin
 | # | Target |
 |---|---|
 | S14 | Recording overhead ≤ 3 statements per `record()` call with 0..10 endpoints (asserted by query count, not timing). On MySQL, 4 for a message with an idempotency key (I-28) |
-| S15 | Claim latency p95 < 20 ms with 8 concurrent workers and 1M terminal + 10k pending rows (reference environment) |
+| S15 | Claim latency p95 < 20 ms with 8 concurrent workers and 1M terminal + 10k pending rows (reference environment). Waived for v1.0, OD-27 |
 | S16 | Worker memory stays flat (< 5% growth) over 1M processed deliveries |
 | S17 | Benchmarks are reproducible: the scripts, environment description and raw output are committed |
 
