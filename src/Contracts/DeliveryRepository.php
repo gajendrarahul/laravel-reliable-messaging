@@ -15,6 +15,7 @@ use Gajendrarahul\ReliableMessaging\Domain\Delivery\DeferReason;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\PlannedDelivery;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\DeliveryId;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\EndpointId;
+use Gajendrarahul\ReliableMessaging\Domain\Shared\FailureClass;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\LeaseToken;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\MessageId;
 use Gajendrarahul\ReliableMessaging\Domain\Tenancy\TenantContext;
@@ -50,9 +51,18 @@ interface DeliveryRepository extends TenantAwareRepository
      * Gives back a delivery whose attempt has not begun. With $deferSeconds it
      * becomes due later and the deferral is counted. No attempt is used.
      *
-     * @return bool false when the lease is lost or an attempt has begun
+     * @param  int|null  $maxDeferralSeconds  refuses a delivery that has been put off for this long, see expireDeferred()
+     * @return bool false when the lease is lost, an attempt has begun or the limit has passed
      */
-    public function release(TenantContext $tenant, DeliveryId $id, LeaseToken $lease, ?int $deferSeconds = null, ?DeferReason $reason = null): bool;
+    public function release(TenantContext $tenant, DeliveryId $id, LeaseToken $lease, ?int $deferSeconds = null, ?DeferReason $reason = null, ?int $maxDeferralSeconds = null): bool;
+
+    /**
+     * Dead-letters a claimed delivery that has been put off for at least
+     * $maxDeferralSeconds since its last attempt, in the caller's transaction.
+     *
+     * @return bool false when the lease is lost, an attempt has begun or the limit has not passed
+     */
+    public function expireDeferred(TenantContext $tenant, DeliveryId $id, LeaseToken $lease, int $maxDeferralSeconds, FailureClass $class, string $failureCode): bool;
 
     /**
      * Cancels a claimed delivery whose attempt has not begun, in the caller's

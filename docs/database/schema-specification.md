@@ -93,6 +93,7 @@ Indexes: `ix_webhook_endpoints_planning (tenant_id, archived_at)`, which serves 
 | `attempt_count` | smallint | no | 0 | Attempts begun |
 | `max_attempts` | smallint | no | n/a | Snapshot at planning time. Replay raises it. |
 | `deferral_count` | integer | no | 0 | Circuit-open or endpoint-disabled deferrals |
+| `deferred_since` | ts | yes | NULL | The first deferral since the last attempt or replay. `delivery.max_deferral_seconds` counts from it (OD-04). |
 | `replay_count` | smallint | no | 0 | |
 | `available_at` | ts | no | n/a | Earliest claim time |
 | `lease_token` | uuid | yes | NULL | Non-NULL only while `in_flight` |

@@ -135,6 +135,16 @@ final class ConfigValidator
         $circuit = $this->circuit($config, $leaseSeconds);
         $observability = $this->observability($config);
 
+        $disabledDefer = $this->integer($config, 'delivery.endpoint_disabled_defer_seconds', 1);
+        $maxDeferral = $this->delay($config, 'delivery.max_deferral_seconds', 1);
+        // A shorter limit would give up the second time a delivery is looked at.
+        if ($maxDeferral <= max($disabledDefer, $circuit->maxOpenSeconds)) {
+            throw InvalidConfiguration::forKey(
+                'delivery.max_deferral_seconds',
+                'must be more than delivery.endpoint_disabled_defer_seconds and circuit_breaker.max_open_seconds.',
+            );
+        }
+
         $allowedCidrs = $this->cidrs($config, 'security.allowed_cidrs');
         $extraBlockedCidrs = $this->cidrs($config, 'security.extra_blocked_cidrs');
 
@@ -192,7 +202,8 @@ final class ConfigValidator
             pollMaxSleepMs: $maxSleep,
             recoveryIntervalSeconds: $this->integer($config, 'delivery.recovery_interval_seconds', 0),
             recoveryBatch: $this->integer($config, 'delivery.recovery_batch', 1),
-            endpointDisabledDeferSeconds: $this->integer($config, 'delivery.endpoint_disabled_defer_seconds', 1),
+            endpointDisabledDeferSeconds: $disabledDefer,
+            maxDeferralSeconds: $maxDeferral,
             idleDisconnectSeconds: $this->integer($config, 'delivery.idle_disconnect_seconds', 1),
             maxConsecutiveInternalErrors: $this->integer($config, 'delivery.max_consecutive_internal_errors', 1),
             retryInitialDelaySeconds: $initialDelay,

@@ -106,6 +106,7 @@ return [
             'attempt_count' => 'smallint =0',
             'max_attempts' => 'smallint',
             'deferral_count' => 'int =0',
+            'deferred_since' => 'ts?',
             'replay_count' => 'smallint =0',
             'available_at' => 'ts',
             'lease_token' => 'uuid?',

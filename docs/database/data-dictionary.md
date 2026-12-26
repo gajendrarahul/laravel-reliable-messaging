@@ -41,6 +41,7 @@ The authoritative transitions are in [message-lifecycle](../architecture/message
 |---|---|---|
 | `attempt_count` | The begin-attempt UPDATE succeeds (immediately before network I/O or the processor call) | On claim, circuit-open deferral, endpoint-disabled deferral, shutdown release, or recovery of an unstarted lease |
 | `deferral_count` | The circuit is open, a probe is held by someone else, or the endpoint is disabled | On attempts |
+| `deferred_since` | Set to the time of the first deferral (circuit open, probe, endpoint disabled); later ones leave it | Cleared by begin-attempt and by replay. A tenant that cannot be activated does not set it. |
 | `replay_count` | An operator replays a dead letter | Automatically |
 | `consecutive_failures` | A transient-class attempt failure on the endpoint | On permanent, security or configuration failures (the endpoint answered or the problem is ours) |
 | `duplicate_count` | An inbound request arrives with an existing idempotency key | n/a |

@@ -9,10 +9,11 @@ final readonly class DeliveryDeadLettered
 {
     /**
      * @param  string  $reasonCode  why no more attempts: "attempts_exhausted", "not_retryable",
+     *                              "deferral_expired" (held back too long, no attempt made),
      *                              or a reason your own retry policy gave
      * @param  int  $attempts  how many attempts were made
      * @param  string|null  $workerId  the worker that saw the failure, or that recovered the lease
-     * @param  string|null  $failureClass  how the last attempt failed: transient, permanent, security or configuration
+     * @param  string|null  $failureClass  why it was given up on, usually how the last attempt failed: transient, permanent, security or configuration
      */
     public function __construct(
         public string $tenantId,

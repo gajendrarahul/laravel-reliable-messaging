@@ -39,7 +39,7 @@ In-memory breakers do not share state across workers, so N workers each keep hit
 ## Disadvantages
 
 - Breaker writes inside T4 on failures
-- Deferred deliveries can wait indefinitely (OD-04)
+- Deferred deliveries can wait for a long time. Since 2026-12-26 they are dead-lettered after `delivery.max_deferral_seconds` (OD-04)
 
 ## Operational consequences
 

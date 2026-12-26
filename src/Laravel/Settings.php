@@ -60,6 +60,7 @@ final readonly class Settings
         public int $recoveryIntervalSeconds,
         public int $recoveryBatch,
         public int $endpointDisabledDeferSeconds,
+        public int $maxDeferralSeconds,
         public int $idleDisconnectSeconds,
         public int $maxConsecutiveInternalErrors,
         public int $retryInitialDelaySeconds,

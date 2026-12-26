@@ -4,20 +4,18 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages;
 
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Deferral;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryReport;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryResult;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryState;
 use Gajendrarahul\ReliableMessaging\Application\SettlementEvents;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
-use Gajendrarahul\ReliableMessaging\Contracts\EventPublisher;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageRepository;
 use Gajendrarahul\ReliableMessaging\Contracts\TransactionRunner;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\DeferReason;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\Clock;
 use Gajendrarahul\ReliableMessaging\Domain\Shared\EventBuffer;
 use Gajendrarahul\ReliableMessaging\Events\Outbox\DeliveryCancelled;
-use Gajendrarahul\ReliableMessaging\Events\Outbox\DeliveryDeferred;
-use Psr\Log\LoggerInterface;
 
 /**
  * The endpoint may have changed since the message was recorded. An archived one
@@ -32,8 +30,7 @@ final class EndpointGate implements Stage
         private readonly DeliveryRepository $deliveries,
         private readonly MessageRepository $messages,
         private readonly Clock $clock,
-        private readonly EventPublisher $events,
-        private readonly LoggerInterface $logger,
+        private readonly Deferral $deferral,
         private readonly int $disabledDeferSeconds,
     ) {}
 
@@ -46,35 +43,7 @@ final class EndpointGate implements Stage
         }
 
         if (! $endpoint->enabled) {
-            $deferred = $this->deliveries->release(
-                $state->tenant,
-                $state->delivery->id,
-                $state->delivery->lease,
-                $this->disabledDeferSeconds,
-                DeferReason::EndpointDisabled,
-            );
-
-            if ($deferred) {
-                $this->logger->debug('messaging.delivery.deferred', [
-                    'tenant_id' => $state->tenant->tenantId,
-                    'delivery_id' => $state->delivery->id->value,
-                    'endpoint_id' => $state->delivery->endpointId->value,
-                    'reason' => DeferReason::EndpointDisabled->value,
-                ]);
-                $now = $this->clock->now();
-                $this->events->publish(new DeliveryDeferred(
-                    $state->tenant->tenantId,
-                    $now,
-                    $state->workerId,
-                    $state->delivery->messageId->value,
-                    $state->delivery->id->value,
-                    $state->delivery->endpointId->value,
-                    DeferReason::EndpointDisabled->value,
-                    $now->modify("+{$this->disabledDeferSeconds} seconds"),
-                ));
-            }
-
-            return $state->report($deferred ? DeliveryResult::Deferred : DeliveryResult::Skipped);
+            return $this->deferral->defer($state, $this->disabledDeferSeconds, DeferReason::EndpointDisabled);
         }
 
         return null;

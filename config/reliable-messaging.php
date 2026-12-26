@@ -14,10 +14,8 @@ declare(strict_types=1);
 |
 | This file deliberately reads no environment variables. Hosts override
 | values after publishing it (php artisan vendor:publish
-| --tag=reliable-messaging-config).
-|
-| Phase 0 only merges and publishes this file. Each key is validated and
-| used by the phase that builds its feature.
+| --tag=reliable-messaging-config). Every key is checked when the
+| application starts.
 |
 */
 
@@ -76,6 +74,9 @@ return [
         'recovery_interval_seconds' => 30,
         'recovery_batch' => 100,
         'endpoint_disabled_defer_seconds' => 300,
+        // A delivery held back this long by an open circuit or a disabled
+        // endpoint, with no attempt in between, is dead-lettered. 7 days.
+        'max_deferral_seconds' => 604800,
         'idle_disconnect_seconds' => 300,
         'max_consecutive_internal_errors' => 50,
     ],

@@ -40,6 +40,7 @@ stateDiagram-v2
     in_flight --> pending: lease expired, attempt not started (T6)
     in_flight --> pending: lease expired, attempt started, attempts remain (T6, abandoned)
     in_flight --> dead_lettered: lease expired, attempt started, attempts exhausted (T6)
+    in_flight --> dead_lettered: held back for too long, no attempt
     pending --> cancelled: endpoint archived (archive txn)
     in_flight --> cancelled: endpoint found archived before the attempt begins
     dead_lettered --> pending: operator replay (T10)
@@ -51,9 +52,10 @@ stateDiagram-v2
 | Transition | Guard | Writes |
 |---|---|---|
 | claim | `status='pending' AND available_at<=db_now()`, row lock with SKIP LOCKED | `status='in_flight'`, new `lease_token`, `lease_expires_at=db_now()+lease_seconds`, `leased_by`, `claimed_at`, `attempt_started_at=NULL` |
-| begin-attempt | `id=? AND lease_token=? AND status='in_flight'` | `attempt_count+1`, `attempt_started_at`, `last_attempt_at`, `lease_expires_at` renewed |
+| begin-attempt | `id=? AND lease_token=? AND status='in_flight'` | `attempt_count+1`, `attempt_started_at`, `last_attempt_at`, `lease_expires_at` renewed, `deferred_since=NULL` |
 | release (shutdown or unstarted) | `id=? AND lease_token=? AND status='in_flight' AND attempt_started_at IS NULL` | `status='pending'`, lease columns NULL, `available_at` unchanged |
-| defer (circuit open, probe held elsewhere, endpoint disabled) | same as release | `status='pending'`, lease NULL, `available_at = defer_until`, `deferral_count+1` |
+| defer (circuit open, probe held elsewhere, endpoint disabled) | same as release | `status='pending'`, lease NULL, `available_at = defer_until`, `deferral_count+1`, `deferred_since` if not set. Refused once `deferred_since` is `delivery.max_deferral_seconds` old, except while a probe is out. |
+| expire (the refused defer) | same as release, plus `deferred_since + max_deferral_seconds <= db_now()` | `status='dead_lettered'`, `dead_lettered_at`, lease NULL, `last_failure_code='deferral_expired'`. No attempt row. Settle. |
 | delivered | `id=? AND lease_token=? AND status='in_flight' AND attempt_started_at IS NOT NULL` | `status='delivered'`, `delivered_at`, lease NULL, `last_http_status`, failure columns NULL. INSERT attempt `delivered`. Breaker success. Settle. |
 | retry | same as delivered, plus RetryPolicy returns `retry` | `status='pending'`, `available_at = db_now() + delay`, lease NULL, `last_failure_*`. INSERT attempt (`*_failure`, `next_available_at`). Breaker failure if transient. |
 | dead-letter | same as delivered, plus RetryPolicy returns `dead_letter` | `status='dead_lettered'`, `dead_lettered_at`, lease NULL. INSERT attempt. Breaker failure if transient. Settle. |
@@ -61,10 +63,10 @@ stateDiagram-v2
 | recover abandoned | `status='in_flight' AND lease_expires_at<db_now() AND attempt_started_at IS NOT NULL` (SKIP LOCKED) | INSERT attempt `abandoned` (number = `attempt_count`, class transient, `worker_id = leased_by`), then retry or dead-letter per RetryPolicy. Breaker is **not** updated (the cause is unknown). Settle. |
 | cancel on archive | `endpoint_id=? AND status='pending'` | `status='cancelled'`, `cancelled_at`. Rows that are `in_flight` finish normally. A later retry of them sees the archived endpoint and cancels. Settle. |
 | cancel when found archived | `id=? AND lease_token=? AND status='in_flight' AND attempt_started_at IS NULL` | `status='cancelled'`, `cancelled_at`, lease NULL. No attempt row. Settle. |
-| replay | `status='dead_lettered'` + filters; the endpoint is not archived | `status='pending'`, `available_at = db_now() + spread offset`, `max_attempts = attempt_count + budget`, `replay_count+1`, `dead_lettered_at=NULL`. Audit row. Settle. |
+| replay | `status='dead_lettered'` + filters; the endpoint is not archived | `status='pending'`, `available_at = db_now() + spread offset`, `max_attempts = attempt_count + budget`, `replay_count+1`, `dead_lettered_at=NULL`, `deferred_since=NULL`. Audit row. Settle. |
 | discard | `status='dead_lettered'` + filters | `status='cancelled'`, `cancelled_at`. Audit row. Settle. |
 
-**Endpoint archived or disabled at send time.** The pipeline loads the endpoint after claiming. If `archived_at IS NOT NULL`, the delivery goes to `cancelled` (failure code `endpoint_archived`, no attempt recorded, settle). If `enabled = false`, it is deferred by `delivery.endpoint_disabled_defer_seconds` (no attempt consumed).
+**Endpoint archived or disabled at send time.** The pipeline loads the endpoint after claiming. If `archived_at IS NOT NULL`, the delivery goes to `cancelled` (failure code `endpoint_archived`, no attempt recorded, settle). If `enabled = false`, it is deferred by `delivery.endpoint_disabled_defer_seconds` (no attempt consumed), until it has waited for `delivery.max_deferral_seconds`.
 
 **Exhaustion rule.** After an attempt fails, the delivery is dead-lettered when `attempt_count >= max_attempts` or the failure class is not `transient`. Otherwise it is retried.
 

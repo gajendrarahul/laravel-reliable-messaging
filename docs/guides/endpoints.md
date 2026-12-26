@@ -77,6 +77,7 @@ Plain `http` needs **both** `security.allow_insecure_http` and `allowInsecureHtt
 - A 2xx is delivered. Timeouts, network errors, 408, 425, 429 and 5xx are retried with backoff, by default 12 attempts.
 - Other 4xx responses, redirects and certificate errors are not retried: the delivery is dead-lettered at once. `retry.status_overrides` can change how a status is treated.
 - After five failures in a row, the endpoint's circuit opens and its deliveries wait without using attempts.
+- Deliveries to a disabled endpoint wait the same way. A delivery that has waited 7 days without an attempt (`delivery.max_deferral_seconds`) is dead-lettered with the code `deferral_expired`. Replay it when the endpoint is back.
 
 ## Inspect and replay
 

@@ -10,9 +10,9 @@ A dead letter is a delivery (or inbox message) in status `dead_lettered`. LRM ne
 | Permanent, security or configuration failure | That failure's code |
 | Recovery of an abandoned final attempt | `lease_expired` |
 | Inbox without a processor (policy `dead_letter`) | `no_processor` |
-| (OD-04, if accepted; not built) deferral age exceeded | `deferral_expired` |
+| Held back by an open circuit or a disabled endpoint for `delivery.max_deferral_seconds` with no attempt (OD-04) | `deferral_expired` |
 
-The `reasonCode` of the dead-letter events is something else: why there are no more attempts (`attempts_exhausted`, `not_retryable`, or a host policy's own), not how the last one failed (I-53).
+The `reasonCode` of the dead-letter events is something else: why there are no more attempts (`attempts_exhausted`, `not_retryable`, `deferral_expired`, or a host policy's own), not how the last one failed (I-53).
 
 ## Inspection
 

@@ -47,6 +47,7 @@ final class ConfigDefaultsTest extends TestCase
             'delivery.poll_max_sleep_ms' => 5000,
             'delivery.recovery_interval_seconds' => 30,
             'delivery.endpoint_disabled_defer_seconds' => 300,
+            'delivery.max_deferral_seconds' => 604800,
             'outbox.max_payload_bytes' => 262144,
             'http.max_response_bytes' => 65536,
             'http.response_excerpt_bytes' => 2048,

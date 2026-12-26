@@ -25,6 +25,7 @@ use Gajendrarahul\ReliableMessaging\Application\Observability\HealthChecker;
 use Gajendrarahul\ReliableMessaging\Application\Observability\MeteredEventPublisher;
 use Gajendrarahul\ReliableMessaging\Application\Operations\DatabaseScopes;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\AttemptCompletion;
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Deferral;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryPipeline;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\EffectiveTimeouts;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\BeginAttempt;
@@ -773,6 +774,16 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                 $logger,
             );
 
+            $deferral = new Deferral(
+                $app->make(TransactionRunner::class),
+                $app->make(DeliveryRepository::class),
+                $app->make(MessageRepository::class),
+                $app->make(Clock::class),
+                $app->make(EventPublisher::class),
+                $logger,
+                $settings->maxDeferralSeconds,
+            );
+
             return new DeliveryPipeline(
                 new LoadDeliveryContext($app->make(MessageRepository::class), $app->make(EndpointRepository::class)),
                 new EndpointGate(
@@ -780,17 +791,15 @@ final class ReliableMessagingServiceProvider extends ServiceProvider
                     $app->make(DeliveryRepository::class),
                     $app->make(MessageRepository::class),
                     $app->make(Clock::class),
-                    $app->make(EventPublisher::class),
-                    $logger,
+                    $deferral,
                     $settings->endpointDisabledDeferSeconds,
                 ),
                 new CircuitGate(
                     $app->make(CircuitBreaker::class),
-                    $app->make(DeliveryRepository::class),
                     $app->make(RandomSource::class),
                     $app->make(Clock::class),
                     $app->make(EventPublisher::class),
-                    $logger,
+                    $deferral,
                 ),
                 new BeginAttempt($app->make(DeliveryRepository::class), $settings->leaseSeconds),
                 new BuildRequest($app->make(MessageSerializer::class), $app->make(Clock::class), $settings->httpUserAgent),

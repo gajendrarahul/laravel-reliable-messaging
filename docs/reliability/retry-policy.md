@@ -54,6 +54,7 @@ Only `transient`. `permanent`, `security` and `configuration` dead-letter immedi
 |---|---|
 | Begin-attempt before HTTP or processing | +1 |
 | Circuit open, probe held, endpoint disabled (deferral) | unchanged (deferral_count +1) |
+| Held back for too long (`deferral_expired`) | unchanged; the delivery is dead-lettered |
 | Worker shutdown before starting the item (release) | unchanged |
 | Lease expired with the attempt not started | unchanged |
 | Lease expired with the attempt started (`abandoned`) | already counted, so no change. The abandoned attempt is a failure. |

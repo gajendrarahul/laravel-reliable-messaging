@@ -20,7 +20,7 @@
 | Backlog age high | `outbox:status --all-tenants` | Too few workers, workers down, a slow endpoint occupying workers, database slowness | Scale workers. Check the worker logs. Lower timeouts for the slow endpoint. Check DB load. |
 | Expired leases piling up | Health `outbox.expired_leases` | No workers and no scheduled recovery | Start workers or the scheduler. Run `outbox:recover-expired --all-tenants` manually. |
 | Dead letters increasing | `outbox:status`, `Messaging::deadLetters()` | Endpoint broken (4xx/401), secret mismatch, SSRF block, decrypt failure | Group by failure code (below). Fix the cause, then replay. |
-| Circuit open | Health or the event | Endpoint outage | Usually wait. Contact the endpoint owner. The deliveries are deferred, not lost. |
+| Circuit open | Health or the event | Endpoint outage | Usually wait. Contact the endpoint owner. The deliveries are deferred, not lost. After 7 days without an attempt they become dead letters (`deferral_expired`): replay them once the endpoint is back. |
 | Stale results discarded | Metric | Lease too short, batch too large | Lower `--batch` or raise `delivery.lease_seconds` |
 | Capability refused (exit 3) | Worker logs | Wrong database (replica), MariaDB, old MySQL, missing index | Point to the primary. Run the migrations. Upgrade the server. |
 | Inbox 401 spike | `messaging_inbox_requests_total{result="rejected_signature"}` | Sender secret rotated, clock skew, attack | Compare the secrets. Check NTP. Rate-limit. |
@@ -66,7 +66,7 @@ Stop the producers or accept a backlog. Run `outbox:status` until pending is 0 (
 Workers reconnect automatically. After failover, run `outbox:recover-expired --all-tenants` to speed up recovery. With asynchronous replication, deliveries committed only on the old primary are lost **together with** their business data (consistent).
 
 ### 4.5 Disable an endpoint temporarily
-`Messaging::endpoints()->disable(...)`. Deliveries are deferred every 300 s and no attempts are consumed. Re-enable to resume. (Archiving cancels pending deliveries permanently.)
+`Messaging::endpoints()->disable(...)`. Deliveries are deferred every 300 s and no attempts are consumed. Re-enable to resume. **After 7 days without an attempt (`delivery.max_deferral_seconds`) a delivery is dead-lettered** with `deferral_expired`; for a longer pause raise the limit first, or replay them afterwards. (Archiving cancels pending deliveries permanently.)
 
 ### 4.6 Tenant deprovisioning (separate mode)
 Remove the tenant from `tenants()`. Wait until `outbox:status --tenant=X` shows 0 pending or accept cancellation. Then drop the database.

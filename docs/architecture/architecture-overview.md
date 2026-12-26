@@ -117,6 +117,7 @@ Every document must use these defaults. They live in `config/reliable-messaging.
 | `delivery.poll_min_sleep_ms` / `poll_max_sleep_ms` | 250 / 5000 | Proposed |
 | `delivery.recovery_interval_seconds` | 30 | Proposed |
 | `delivery.endpoint_disabled_defer_seconds` | 300 | Proposed |
+| `delivery.max_deferral_seconds` | 604800 (7 days) | OD-04 |
 | `outbox.max_payload_bytes` | 262144 (256 KiB) | Proposed |
 | `http.max_response_bytes` | 65536 | Proposed |
 | `http.response_excerpt_bytes` | 2048 | Proposed |

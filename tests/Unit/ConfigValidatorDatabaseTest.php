@@ -44,6 +44,11 @@ final class ConfigValidatorDatabaseTest extends TestCase
     public static function invalid(): array
     {
         return [
+            'a deferral limit no longer than the longest open circuit' => [['delivery.max_deferral_seconds' => 900], 'delivery.max_deferral_seconds'],
+            'a deferral limit no longer than one wait for a disabled endpoint' => [[
+                'delivery.max_deferral_seconds' => 3600, 'delivery.endpoint_disabled_defer_seconds' => 3600,
+            ], 'delivery.max_deferral_seconds'],
+            'a deferral limit over a year' => [['delivery.max_deferral_seconds' => 31536001], 'delivery.max_deferral_seconds'],
             'unknown mode' => [['tenancy.mode' => 'multi'], 'tenancy.mode'],
             'shared without a context resolver' => [['tenancy.mode' => 'shared'], 'tenancy.resolvers.context'],
             'separate without a manager' => [[

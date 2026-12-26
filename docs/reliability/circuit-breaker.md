@@ -70,13 +70,14 @@ A success on a circuit that `acquire` saw closed and without failures stops here
 
 - The probe is a real attempt. It increments `attempt_count`, writes an attempt row, and follows RetryPolicy on failure.
 - After the circuit closes, deferred deliveries proceed normally. Their attempt counts are unaffected by the outage.
-- Unbounded deferral is tracked as OD-04.
+- A delivery held back for `delivery.max_deferral_seconds` (7 days) with no attempt in between is dead-lettered with `deferral_expired` (OD-04). It uses no attempt, writes no attempt row and does not touch the breaker. This happens only when the circuit is open or the endpoint is disabled. While a probe is out, deliveries keep waiting: otherwise workers that return after a long stop would give up the backlog of an endpoint that works.
 
 ## Verification
 
 - `CircuitTransitionsTest` (pure): every row above.
 - `ProbeExclusivityTest`: 16 processes race to acquire on an open circuit past `next_probe_at`. Exactly 1 AllowProbe.
 - `CircuitOpenDefersTest`: an open circuit defers without sending and without using an attempt.
+- `DeferralExpiryTest`: the limit, that a probe suspends it, and what restarts it.
 - `HealthyEndpointNoWritesTest`: successful deliveries produce 0 UPDATEs on `outbox_circuit_breakers` (query log).
 
 ## Implementation notes (P9)

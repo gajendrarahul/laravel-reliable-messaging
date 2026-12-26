@@ -92,7 +92,7 @@ The test classes (`Messaging::fake()`, `Testing\FakeTransport`, `Testing\InboxRe
 | `database.connection`, `database.table_prefix`, `database.mysql.lock_wait_timeout`, `database.pgsql.lock_timeout`, `database.pgsql.statement_timeout` | Placement and timeouts |
 | `tenancy.mode`, `tenancy.resolvers.{context,connection,manager}` (class names), `tenancy.purge_on_deactivate`, `tenancy.max_open_tenant_connections`, `tenancy.failed_tenant_backoff_seconds`, `tenancy.business_connection_per_tenant` | Tenancy |
 | `outbox.max_payload_bytes`, `outbox.max_metadata_bytes` | Recording. The transaction requirement is not configurable. |
-| `delivery.*` | batch_size, lease_seconds, lease_safety_margin (30), poll_min_sleep_ms, poll_max_sleep_ms, recovery_interval_seconds, recovery_batch (100), endpoint_disabled_defer_seconds, idle_disconnect_seconds (300), max_consecutive_internal_errors (50) |
+| `delivery.*` | batch_size, lease_seconds, lease_safety_margin (30), poll_min_sleep_ms, poll_max_sleep_ms, recovery_interval_seconds, recovery_batch (100), endpoint_disabled_defer_seconds, max_deferral_seconds (604800), idle_disconnect_seconds (300), max_consecutive_internal_errors (50) |
 | `http.*` | timeout_seconds, connect_timeout_seconds, max_response_bytes, response_excerpt_bytes, user_agent, proxy, ca_bundle |
 | `retry.*` | initial_delay_seconds, multiplier, max_delay_seconds, max_attempts, honor_retry_after, retry_after_max_seconds, status_overrides |
 | `circuit_breaker.*` | enabled, failure_threshold, open_seconds, max_open_seconds, probe_lease_seconds |

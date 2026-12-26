@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Tests\Unit;
 
+use Gajendrarahul\ReliableMessaging\Application\Pipeline\Deferral;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\DeliveryResult;
 use Gajendrarahul\ReliableMessaging\Application\Pipeline\Stages\EndpointGate;
 use Gajendrarahul\ReliableMessaging\Contracts\DeliveryRepository;
@@ -50,11 +51,14 @@ final class EndpointGateTest extends TestCase
         $state->endpoint = PipelineFixtures::endpoint(enabled: false);
         $deliveries = $this->createMock(DeliveryRepository::class);
         $deliveries->expects(self::once())->method('release')
-            ->with($state->tenant, $state->delivery->id, $state->delivery->lease, 300, DeferReason::EndpointDisabled)
+            ->with($state->tenant, $state->delivery->id, $state->delivery->lease, 300, DeferReason::EndpointDisabled, 604800)
             ->willReturn($held);
 
         $events = new RecordingEventPublisher;
-        $report = $this->gate($this->createStub(TransactionRunner::class), $deliveries, $events)->handle($state);
+        // Asked whether it has waited too long, the repository says no.
+        $transactions = $this->createStub(TransactionRunner::class);
+        $transactions->method('run')->willReturn(false);
+        $report = $this->gate($transactions, $deliveries, $events)->handle($state);
 
         self::assertSame($expected, $report?->result);
         self::assertNull($report->attempt);
@@ -82,13 +86,14 @@ final class EndpointGateTest extends TestCase
 
     private function gate(TransactionRunner $transactions, DeliveryRepository $deliveries, ?RecordingEventPublisher $events = null): EndpointGate
     {
+        $messages = $this->createStub(MessageRepository::class);
+
         return new EndpointGate(
             $transactions,
             $deliveries,
-            $this->createStub(MessageRepository::class),
+            $messages,
             new FrozenClock,
-            $events ?? new RecordingEventPublisher,
-            new RecordingLogger,
+            new Deferral($transactions, $deliveries, $messages, new FrozenClock, $events ?? new RecordingEventPublisher, new RecordingLogger, 604800),
             300,
         );
     }

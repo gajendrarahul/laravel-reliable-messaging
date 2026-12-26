@@ -15,7 +15,7 @@
 | `outbox.backlog_age` | WARNING / CRITICAL | `min(available_at)` over eligible pending | > `--max-backlog-age` / > 2× |
 | `outbox.expired_leases` | WARNING | Count of `in_flight` with `lease_expires_at < db_now − 5 × recovery_interval` | > 0 (recovery not running) |
 | `outbox.dead_letters` | WARNING | DLQ count (`LIMIT threshold+1`) | > `--max-dead-letters` |
-| `outbox.deferred_age` | INFO | The age, from `created_at`, of the oldest pending row with `deferral_count > 0` | > 1 h. Informational until OD-04 is decided (I-79) |
+| `outbox.deferred_age` | INFO | The age, from `created_at`, of the oldest pending row with `deferral_count > 0` | > 1 h. Informational: a delivery that waits too long becomes a dead letter, which is a WARNING (I-79) |
 | `circuits.open` | WARNING | Count of `state <> 'closed'` | > `--max-open-circuits` |
 | `inbox.backlog_age`, `inbox.expired_leases`, `inbox.dead_letters` | as outbox | as outbox | as outbox |
 | `secrets.decryptable` | CRITICAL | Decrypt `secret_encrypted` of up to 5 random non-archived endpoints | Any failure |
@@ -59,7 +59,7 @@ Each check uses indexed queries with LIMIT. The total database time per tenant i
 - **Redis.** The ping is bounded by the Redis connection's own `read_timeout` and `timeout`, not by `--tenant-timeout` (I-97).
 - **Statuses.** OK, INFO (counts as OK for the exit code), WARNING, UNKNOWN, CRITICAL. The worst wins, in the order OK < WARNING < UNKNOWN < CRITICAL, and the exit codes are 0, 1, 3, 2 as in the command's specification.
 - **Details are safe.** A detail text never holds a database message, a URL, an endpoint id or a secret. `secrets.decryptable` says how many of the sampled secrets failed and not which.
-- **`outbox.deferred_age`** is INFO, not WARNING, until OD-04 is decided, and measures from `created_at` (I-79).
+- **`outbox.deferred_age`** is INFO, not WARNING, because `outbox.dead_letters` reports a delivery that waited past `delivery.max_deferral_seconds` (OD-04). It measures from `created_at` (I-79).
 - **`outbox.dead_letters`, `circuits.open`** count up to one past the limit: the verdict does not need the total.
 - **`database.migrations`** reports the missing tables and the missing claim indexes.
 - **`database.capabilities`** judges the version and the binlog format; read-only and missing indexes have their own checks, so one problem is not reported twice.

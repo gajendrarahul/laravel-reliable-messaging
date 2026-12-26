@@ -71,7 +71,7 @@ final class DbDeliveryRepository implements DeliveryRepository
         $table = $connection->getTablePrefix().$this->tables->deliveries();
 
         $update = "UPDATE {$table} SET attempt_count = attempt_count + 1, attempt_started_at = {$now},"
-            ." last_attempt_at = {$now}, lease_expires_at = {$dialect->addSeconds($now)}, updated_at = {$now}"
+            ." last_attempt_at = {$now}, lease_expires_at = {$dialect->addSeconds($now)}, deferred_since = NULL, updated_at = {$now}"
             ." WHERE id = ? AND tenant_id = ? AND lease_token = ? AND status = 'in_flight'";
         $bindings = [$leaseSeconds, $id->value, $tenant->tenantId, $lease->value];
         $returning = $dialect->returningClause('attempt_count');
@@ -127,7 +127,7 @@ final class DbDeliveryRepository implements DeliveryRepository
         ) === 1;
     }
 
-    public function release(TenantContext $tenant, DeliveryId $id, LeaseToken $lease, ?int $deferSeconds = null, ?DeferReason $reason = null): bool
+    public function release(TenantContext $tenant, DeliveryId $id, LeaseToken $lease, ?int $deferSeconds = null, ?DeferReason $reason = null, ?int $maxDeferralSeconds = null): bool
     {
         $connection = $this->connection($tenant);
         $dialect = $this->dialects->for($connection);
@@ -137,12 +137,36 @@ final class DbDeliveryRepository implements DeliveryRepository
         [$defer, $deferBindings] = $deferSeconds === null
             ? ['', []]
             : [', available_at = '.$dialect->addSeconds($now).', deferral_count = deferral_count + 1', [$deferSeconds]];
+        [$limit, $limitBindings] = $maxDeferralSeconds === null
+            ? ['', []]
+            : [" AND (deferred_since IS NULL OR {$dialect->addSeconds('deferred_since')} > {$now})", [$maxDeferralSeconds]];
+
+        // A tenant that cannot be reached says nothing about the endpoint, so that wait does not count towards the limit.
+        if ($deferSeconds !== null && $reason !== DeferReason::TenantUnavailable) {
+            $defer .= ", deferred_since = COALESCE(deferred_since, {$now})";
+        }
 
         return $connection->update(
             "UPDATE {$table} SET status = 'pending', lease_token = NULL, lease_expires_at = NULL, leased_by = NULL,"
                 ." claimed_at = NULL, updated_at = {$now}{$defer}"
-                ." WHERE id = ? AND tenant_id = ? AND lease_token = ? AND status = 'in_flight' AND attempt_started_at IS NULL",
-            [...$deferBindings, $id->value, $tenant->tenantId, $lease->value],
+                ." WHERE id = ? AND tenant_id = ? AND lease_token = ? AND status = 'in_flight' AND attempt_started_at IS NULL{$limit}",
+            [...$deferBindings, $id->value, $tenant->tenantId, $lease->value, ...$limitBindings],
+        ) === 1;
+    }
+
+    public function expireDeferred(TenantContext $tenant, DeliveryId $id, LeaseToken $lease, int $maxDeferralSeconds, FailureClass $class, string $failureCode): bool
+    {
+        $connection = $this->connection($tenant);
+        $dialect = $this->dialects->for($connection);
+        $now = $dialect->dbNow();
+        $table = $connection->getTablePrefix().$this->tables->deliveries();
+
+        return $connection->update(
+            "UPDATE {$table} SET status = 'dead_lettered', dead_lettered_at = {$now}, lease_token = NULL, lease_expires_at = NULL,"
+                ." leased_by = NULL, last_failure_class = ?, last_failure_code = ?, last_http_status = NULL, updated_at = {$now}"
+                ." WHERE id = ? AND tenant_id = ? AND lease_token = ? AND status = 'in_flight' AND attempt_started_at IS NULL"
+                ." AND {$dialect->addSeconds('deferred_since')} <= {$now}",
+            [$class->value, $failureCode, $id->value, $tenant->tenantId, $lease->value, $maxDeferralSeconds],
         ) === 1;
     }
 
@@ -308,7 +332,7 @@ final class DbDeliveryRepository implements DeliveryRepository
         return $connection->update(
             "UPDATE {$table} SET status = 'pending', available_at = {$dialect->addSeconds($now)},"
                 .' max_attempts = attempt_count + ?, replay_count = replay_count + 1, dead_lettered_at = NULL,'
-                ." claimed_at = NULL, attempt_started_at = NULL, updated_at = {$now}"
+                ." claimed_at = NULL, attempt_started_at = NULL, deferred_since = NULL, updated_at = {$now}"
                 ." WHERE id = ? AND tenant_id = ? AND status = 'dead_lettered'",
             [$delaySeconds, $attemptBudget, $id->value, $tenant->tenantId],
         ) === 1;

@@ -82,7 +82,9 @@ interface DeliveryRepository extends TenantAwareRepository
     /** T4 core: conditional status update. Returns false if lease lost (caller must not write anything else). */
     public function complete(TenantContext $t, CompletionCommand $cmd): bool;
     /** T5: release (no defer) or defer until; never consumes attempts. */
-    public function release(TenantContext $t, DeliveryId $id, LeaseToken $lease, ?int $deferSeconds = null, ?DeferReason $reason = null): bool;
+    public function release(TenantContext $t, DeliveryId $id, LeaseToken $lease, ?int $deferSeconds = null, ?DeferReason $reason = null, ?int $maxDeferralSeconds = null): bool;
+    /** Dead-letters a delivery this lease holds that has been put off for too long, before its attempt begins (OD-04). */
+    public function expireDeferred(TenantContext $t, DeliveryId $id, LeaseToken $lease, int $maxDeferralSeconds, FailureClass $class, string $failureCode): bool;
     /** Cancels a delivery this lease holds, before its attempt begins (archived endpoint). */
     public function cancelLeased(TenantContext $t, DeliveryId $id, LeaseToken $lease, string $failureCode): bool;
     /** Cancels pending deliveries only. @return list<CancelledDelivery> */
