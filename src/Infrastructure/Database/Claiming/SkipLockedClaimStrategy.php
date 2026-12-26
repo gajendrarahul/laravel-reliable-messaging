@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Gajendrarahul\ReliableMessaging\Infrastructure\Database\Claiming;
 
+use Gajendrarahul\ReliableMessaging\Contracts\DeadlockDetector;
 use Gajendrarahul\ReliableMessaging\Contracts\MessageClaimStrategy;
 use Gajendrarahul\ReliableMessaging\Contracts\TransactionRunner;
 use Gajendrarahul\ReliableMessaging\Domain\Delivery\ClaimBatch;
@@ -33,12 +34,15 @@ abstract class SkipLockedClaimStrategy implements MessageClaimStrategy
 {
     use ReadsRows;
 
+    private const MAX_TRIES = 5;
+
     public function __construct(
         protected readonly ConnectionResolverInterface $connections,
         protected readonly TableNames $tables,
         protected readonly SqlDialectFactory $dialects,
         protected readonly TransactionRunner $transactions,
         protected readonly IdGenerator $ids,
+        private readonly DeadlockDetector $deadlocks,
     ) {}
 
     abstract public function supports(DatabaseCapabilities $capabilities): bool;
@@ -53,16 +57,35 @@ abstract class SkipLockedClaimStrategy implements MessageClaimStrategy
     public function claim(TenantContext $tenant, ClaimTarget $target, ClaimRequest $request): ClaimBatch
     {
         $this->requireTarget($target, ClaimTarget::Deliveries);
-        [$lease, $rows] = $this->claimRows($tenant, $target, $request);
+        [$lease, $rows] = $this->claimAgainAfterDeadlock($tenant, $target, $request);
 
         return new ClaimBatch($lease, $this->hydrate($rows));
     }
 
     public function claimInbox(TenantContext $tenant, ClaimRequest $request): InboxClaimBatch
     {
-        [$lease, $rows] = $this->claimRows($tenant, ClaimTarget::Inbox, $request);
+        [$lease, $rows] = $this->claimAgainAfterDeadlock($tenant, ClaimTarget::Inbox, $request);
 
         return new InboxClaimBatch($lease, $this->hydrateInbox($rows));
+    }
+
+    /**
+     * The server rolls back the whole claim it picks as a deadlock's victim, so
+     * nothing is leased and claiming again is safe. Without this the worker would end.
+     *
+     * @return array{LeaseToken, list<mixed>}
+     */
+    private function claimAgainAfterDeadlock(TenantContext $tenant, ClaimTarget $target, ClaimRequest $request): array
+    {
+        for ($try = 1; ; $try++) {
+            try {
+                return $this->claimRows($tenant, $target, $request);
+            } catch (\Throwable $e) {
+                if ($try === self::MAX_TRIES || ! $this->deadlocks->isDeadlock($e)) {
+                    throw $e;
+                }
+            }
+        }
     }
 
     public function lockExpired(TenantContext $tenant, ClaimTarget $target, int $limit, ?array $tenants = null, array $excludeTenants = []): array

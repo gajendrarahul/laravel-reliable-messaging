@@ -45,6 +45,7 @@ COMMIT;
 - The UPDATE's `AND status = 'pending'` is defense in depth. The rows are already locked by this transaction, so it cannot fail unless there is a bug.
 - `ORDER BY available_at` with `(status, available_at)` is an index range scan with no filesort. P4 verifies this with `EXPLAIN FORMAT=JSON` (`"using_filesort": false`, key `ix_deliveries_claim`).
 - **InnoDB locking detail:** InnoDB locks the index records it *examines*, not only the ones it returns. With SKIP LOCKED, locked records are skipped, not waited on. The index keeps the examined set close to the returned set. Without the index, a claim would lock-scan the table, so the startup check also verifies that the claim index exists (`information_schema.STATISTICS`).
+- **Deadlocks:** if InnoDB cancels a claim as the victim of a deadlock (error 1213), the whole transaction is rolled back and nothing is leased. The claim is then tried again, five times in all, before the error ends the worker. PostgreSQL claims (`40P01`) are retried the same way.
 
 ## Time
 

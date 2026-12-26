@@ -50,6 +50,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A worker no longer stops when the database cancels its claim because of a deadlock. It claims again, up to five times.
 - An event listener that left a database transaction open on the package's connection made the outbox worker send webhooks without recording them, so they were sent again. The transaction is now rolled back and logged as `messaging.transaction_leak`.
 
 ### Security
