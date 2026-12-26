@@ -7,7 +7,7 @@ namespace Gajendrarahul\ReliableMessaging\Domain\Endpoint;
 /**
  * The fields to change on an existing endpoint. Immutable.
  *
- *     (new EndpointChanges)->withUrl($url)->withTimeoutSeconds(null)
+ *     EndpointChanges::none()->withUrl($url)->withTimeoutSeconds(null)
  *
  * Passing null to a timeout or attempt limit returns it to the configured default.
  */
