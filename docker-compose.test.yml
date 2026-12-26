@@ -4,6 +4,8 @@
 #   docker compose -f docker-compose.test.yml up -d --wait pgsql18    # one
 #
 # Images are pinned by digest (resolved 2026-12-11; versions in the comments).
+# The database ports are below 32768: Linux hands out 32768 to 60999 to outgoing connections, and one of
+# those can hold a port before its container starts (seen in CI on 2026-12-25).
 # Credentials are throwaway test values. Each server gets the databases
 # lrm_test, lrm_tenant_a and lrm_tenant_b (see docker/*/init.sql).
 name: lrm-test
@@ -44,36 +46,36 @@ services:
   pgsql15:
     <<: *postgres
     image: postgres:15@sha256:868b5ee219026c0f34c99d696d4494ccb3705cf1a18bed1e0b9de64d9c011ccd # 15.20
-    ports: ["54315:5432"]
+    ports: ["25415:5432"]
 
   pgsql16:
     <<: *postgres
     image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
-    ports: ["54316:5432"]
+    ports: ["25416:5432"]
     tmpfs:
       - /var/lib/postgresql/data
 
   pgsql17:
     <<: *postgres
     image: postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
-    ports: ["54317:5432"]
+    ports: ["25417:5432"]
     tmpfs:
       - /var/lib/postgresql/data
 
   pgsql18:
     <<: *postgres
     image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 # 18.7
-    ports: ["54318:5432"]
+    ports: ["25418:5432"]
 
   mysql84:
     <<: *mysql
     image: mysql:8.4@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378 # 8.4.13
-    ports: ["33084:3306"]
+    ports: ["23084:3306"]
 
   mysql9:
     <<: *mysql
     image: mysql:9@sha256:b0007ee20ed1ad58819dda860ec0c5959bb649f2bcfaf5f772ba568a7b950afb # 9.7.4
-    ports: ["33090:3306"]
+    ports: ["23090:3306"]
 
   # Only for the network fault tests, which run when LRM_TEST_TOXIPROXY_PORT=8474.
   # It shares the host's network (Linux) so it can reach the test receiver there,

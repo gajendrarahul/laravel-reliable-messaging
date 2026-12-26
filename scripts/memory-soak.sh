@@ -15,11 +15,11 @@ image() { grep -o "image: $1@sha256:[0-9a-f]*" docker-compose.test.yml | head -1
 
 case "$server" in
     pgsql18)
-        run=(-p 127.0.0.1:54318:5432 -e POSTGRES_USER=lrm -e POSTGRES_PASSWORD=lrm -e POSTGRES_DB=lrm_test
+        run=(-p 127.0.0.1:25418:5432 -e POSTGRES_USER=lrm -e POSTGRES_PASSWORD=lrm -e POSTGRES_DB=lrm_test
             -v "$PWD/docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro" "$(image postgres:18)")
         ready="psql -h 127.0.0.1 -U lrm -d lrm_tenant_b -c 'select 1'" ;;
     mysql84)
-        run=(-p 127.0.0.1:33084:3306 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_USER=lrm -e MYSQL_PASSWORD=lrm -e MYSQL_DATABASE=lrm_test
+        run=(-p 127.0.0.1:23084:3306 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_USER=lrm -e MYSQL_PASSWORD=lrm -e MYSQL_DATABASE=lrm_test
             -v "$PWD/docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro" "$(image mysql:8.4)"
             --binlog-format=ROW --transaction-isolation=REPEATABLE-READ)
         ready="mysql -h 127.0.0.1 -ulrm -plrm -e 'select 1' lrm_tenant_b" ;;
