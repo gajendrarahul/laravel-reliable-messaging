@@ -58,14 +58,14 @@ The Prometheus adapter runs against a stand-in for `promphp/prometheus_client_ph
 
 | Item | State |
 |---|---|
-| CI matrix green | The push matrix passed on `7803ca4`. The nightly matrix passed on `34cceef` (2026-12-23), which predates the security fixes. PostgreSQL 16 and 17 pass locally (2026-12-24, PHP 8.6, Laravel 13, 2674 tests, 35 skipped) and are now in the nightly matrix, which has not run with them yet |
+| CI matrix green | The push matrix passed on `7803ca4`. The nightly matrix, now with PostgreSQL 16 and 17, passed on `026622b` on 2026-12-24 and 2026-12-26. On 2026-12-25 one job (PHP 8.4, Laravel 13, `mysql9`) failed on the same commit before any test ran: port 33090 was already in use on the runner |
 | Long concurrency, failure and chaos runs within 7 days | Yes, 2026-12-23, PostgreSQL 18 and MySQL 8.4 ("Long runs" below). Valid until 2026-12-30, or until the worker code changes |
 | Security suite, canary | Pass (in `composer ci`) |
 | `composer audit` clean | Yes, 2026-12-24, after `composer update` of the local lock file |
 | PHPStan, Pint, deptrac | Pass |
 | Mutation MSI ≥ 75% | 87% in P11; Infection is still removed (OD-24) |
 | Coverage thresholds (S12) | Met, 2026-12-24: line coverage `src/Domain` 96.4%, `src/Application` 93.6%, overall 94.6% (PHP 8.3, pcov, PostgreSQL 18 and MySQL 8.4; code run only in child processes is not counted) |
-| S1–S19 | S11 partly met. S16 met on PostgreSQL 18 (2026-12-24: 1,000,000 deliveries, 0% growth, [results](../../../benchmarks/results/2026-12-24-s16-wsl2/README.md)); MySQL 8.4 not run at that size. No written waiver |
+| S1–S19 | S11 partly met. S16 met on PostgreSQL 18 (2026-12-24: 1,000,000 deliveries, 0% growth, [results](../../../benchmarks/results/2026-12-24-s16-wsl2/README.md)); and on MySQL 8.4 (2026-12-26: 1,000,000 deliveries, no growth; the machine swapped, so read the [notes](../../../benchmarks/results/2026-12-26-s16-linux-i5-4210u/README.md)). No written waiver for S11 |
 | Open implementation findings | I-48 (I-07 resolved 2026-12-24) |
 | Open decisions | Those listed in `status.md` |
 | Benchmarks on the reference environment | No |

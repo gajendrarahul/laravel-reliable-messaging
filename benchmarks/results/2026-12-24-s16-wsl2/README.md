@@ -5,9 +5,9 @@ One worker, batches of 50, resident memory read every 10 seconds. S16 asks for l
 | Engine | Delivered | Memory at 10% | Memory at the end | Growth |
 |---|---:|---:|---:|---:|
 | PostgreSQL 18.7 | 1,000,000 | 72,736 KiB | 72,736 KiB | 0% |
-| MySQL 8.4 | not run yet | | | |
+| MySQL 8.4.13 | 1,000,000 | 75,352 KiB | 38,748 KiB | none, see [the run of 2026-12-26](../2026-12-26-s16-linux-i5-4210u/README.md) |
 
-All 1,319 PostgreSQL samples are the same. To run MySQL: `scripts/memory-soak.sh mysql84 <output directory>`.
+All 1,319 PostgreSQL samples are the same. MySQL was run on another machine.
 
 - PHP 8.6.0 on the git SHA in `environment-pgsql18.json`. `git_dirty` is true only because this directory was not committed yet.
 - `data_directory` in that file is wrong for this run: the database kept its data on disk, in a throwaway container, not

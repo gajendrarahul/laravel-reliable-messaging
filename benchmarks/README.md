@@ -43,7 +43,8 @@ flagged in the environment file if the database is not on its production durabil
   machine did, and S15 on the reference environment remains to be measured there.
 - B6 in the baseline is one worker over 200,000 deliveries planned, and the PostgreSQL run stopped at
   178,958 because the laptop suspended and the wall clock passed the run's cap (`LRM_BENCH_MEMORY_MAX_SECONDS`).
-  Memory did not move in either run. The 1,000,000 deliveries of S16 came later: `results/2026-12-24-s16-wsl2`.
+  Memory did not move in either run. The 1,000,000 deliveries of S16 came later: `results/2026-12-24-s16-wsl2`
+  (PostgreSQL) and `results/2026-12-26-s16-linux-i5-4210u` (MySQL).
 - The worker of B6 uses a transport that keeps nothing. The test `FakeTransport` records every request, so it
   grows without limit and would read as a leak in the worker; B3 to B11 use that recording fake, which
   only costs memory, not time worth measuring against a database round trip, and B3 to B11 do not read memory.
