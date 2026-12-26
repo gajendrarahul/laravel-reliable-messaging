@@ -31,7 +31,7 @@ final class PackageDiscoveryTest extends TestCase
 
         // docs/architecture/dependency-rules.md, "Enforcement" item 4. New entries need an ADR.
         // Platform requirements (ext-*) are not packages; the compatibility matrix lists them.
-        $allowed = ['php', 'guzzlehttp/guzzle', 'psr/log', 'ramsey/uuid', 'illuminate/console', 'illuminate/contracts', 'illuminate/database', 'illuminate/http', 'illuminate/support'];
+        $allowed = ['php', 'guzzlehttp/guzzle', 'guzzlehttp/psr7', 'psr/http-message', 'psr/log', 'ramsey/uuid', 'illuminate/console', 'illuminate/contracts', 'illuminate/database', 'illuminate/http', 'illuminate/support'];
         $packages = array_filter(array_keys($composer['require']), static fn (string $name): bool => ! str_starts_with($name, 'ext-'));
 
         self::assertSame([], array_values(array_diff($packages, $allowed)));

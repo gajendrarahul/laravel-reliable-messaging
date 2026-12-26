@@ -45,6 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Guzzle 8 support, next to Guzzle 7. New Laravel 13 applications come with Guzzle 8.
 - The lowest Guzzle versions are 7.19.1 and 8.8.1, which have no known security advisory. An application locked to an older one installs the package with `composer require ... -W`.
 - User guides in `docs/guides/`, whose code samples are run by the `Documentation` test suite.
+- `guzzlehttp/psr7` and `psr/http-message` are listed as dependencies. Guzzle already installs both.
 
 ### Fixed
 

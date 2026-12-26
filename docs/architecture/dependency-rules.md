@@ -76,7 +76,7 @@ Arrows point from the dependent to the dependency. There are no arrows from Doma
 1. **deptrac** (`deptrac.yaml`, P0) defines the five layers above. CI fails on any violation.
 2. **PHPStan custom rule** (P0): forbids the string literals `FOR UPDATE`, `SKIP LOCKED`, `ON CONFLICT`, `ON DUPLICATE KEY` and `UTC_TIMESTAMP` outside `Infrastructure\Database\*`.
 3. **Architecture test** (PHPUnit, P0): reflection over `src/Domain` asserts no `use Illuminate\` statements, and the same holds for `src/Application`. Helpers such as `Str` are replaced by small Domain utilities.
-4. **Composer:** `require` contains only `php`, `illuminate/*` components, `guzzlehttp/guzzle`, `psr/log`, `ramsey/uuid` (ADR-022, Infrastructure only). Adding a production dependency needs an ADR.
+4. **Composer:** `require` contains only `php`, `illuminate/*` components, `guzzlehttp/guzzle`, `guzzlehttp/psr7` and `psr/http-message` (ADR-023, Infrastructure only), `psr/log`, `ramsey/uuid` (ADR-022, Infrastructure only). Adding a production dependency needs an ADR.
 
 ## Interface admission rule
 

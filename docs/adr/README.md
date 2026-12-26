@@ -34,5 +34,6 @@
 | [020](ADR-020-http-only-v1.md) | HTTP is the only transport in v1.0 | Accepted |
 | [021](ADR-021-deterministic-delivery-planning.md) | Deterministic delivery planning inside the recording transaction | Accepted |
 | [022](ADR-022-ramsey-uuid.md) | `ramsey/uuid` for UUIDv7 generation | Accepted |
+| [023](ADR-023-psr7.md) | List `guzzlehttp/psr7` and `psr/http-message` | Accepted |
 
 Every ADR is Accepted because each one implements a frozen decision from the brief or a mechanism those decisions require. Questions that genuinely need further investigation are tracked as open decisions (OD-01 … OD-09) and ACR-001, not as Proposed ADRs. OD-04 (deferral age limit) will become an amendment to ADR-009 if it is approved.

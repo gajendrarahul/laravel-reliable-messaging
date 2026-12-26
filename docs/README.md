@@ -74,7 +74,7 @@ If you find a contradiction, record it in [architecture/consistency-review.md](a
 [master-roadmap](implementation/master-roadmap.md) · [agent-handoff](implementation/agent-handoff.md) · phases [P0](implementation/phase-00-foundation.md) · [P1](implementation/phase-01-database-tenancy.md) · [P2](implementation/phase-02-outbox-core.md) · [P3](implementation/phase-03-delivery-planning.md) · [P4](implementation/phase-04-dispatcher.md) · [P5](implementation/phase-05-http-transport.md) · [P6](implementation/phase-06-retry-dlq.md) · [P7](implementation/phase-07-security.md) · [P8](implementation/phase-08-inbox.md) · [P9](implementation/phase-09-circuit-breaker.md) · [P10](implementation/phase-10-observability.md) · [P11](implementation/phase-11-production-hardening.md) · [P12](implementation/phase-12-release.md)
 
 ### ADRs
-[ADR index](adr/README.md): ADR-001 to ADR-022.
+[ADR index](adr/README.md): ADR-001 to ADR-023.
 
 ### Release
 [compatibility-matrix](release/compatibility-matrix.md) · [release-checklist](release/release-checklist.md) · [versioning-policy](release/versioning-policy.md) · [operational-runbook](release/operational-runbook.md) · [runbook-evidence](release/runbook-evidence.md)
