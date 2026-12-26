@@ -24,7 +24,7 @@
 
 ## Tooling
 
-PHPUnit (`^11.5 || ^12`), Orchestra Testbench (`^10 || ^11`), Docker Compose (`docker-compose.test.yml`: postgres:15, postgres:18, mysql:8.4, mysql:9; a local HTTPS test server with a self-signed CA injected through `http.ca_bundle`), Infection (mutation, `src/Domain`; removed for now, OD-24), PHPStan level 9 + Larastan, deptrac, Pint. All exact versions are verified in P0.
+PHPUnit (`^11.5 || ^12`), Orchestra Testbench (`^10 || ^11`), Docker Compose (`docker-compose.test.yml`: postgres:15, postgres:18, mysql:8.4, mysql:9; a local HTTPS test server with a self-signed CA injected through `http.ca_bundle`), Infection (mutation, `src/Domain`), PHPStan level 9 + Larastan, deptrac, Pint. All exact versions are verified in P0.
 
 ## CI matrix
 
@@ -33,7 +33,7 @@ PHPUnit (`^11.5 || ^12`), Orchestra Testbench (`^10 || ^11`), Docker Compose (`d
 | PHP | 8.3, 8.5 | 8.3, 8.4, 8.5 (+ 8.6 allowed-failure) |
 | Laravel | 12, 13 | 12, 13 |
 | Database | pgsql 18, mysql 8.4 | pgsql 15, 16, 17, 18; mysql 8.4, 9.x |
-| Suites | unit, architecture, integration, security, concurrency (short) | + concurrency (long), failure injection (mutation is off, OD-24) |
+| Suites | unit, architecture, integration, security, concurrency (short) | + concurrency (long), failure injection, mutation |
 
 ## Phase gates
 

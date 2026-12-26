@@ -3,30 +3,24 @@
 Mutation testing (Infection) covers `src/Domain` only ([testing-strategy](testing-strategy.md)). The target of the plan
 is a covered-code MSI of at least 75%.
 
-**Infection is not installed since 2026-12-16** ([OD-24](../architecture/open-decisions.md)). It was the only thing that
-brought in `colinodell/json5`, which has an advisory with no fix (PKSA-s9y9-sdrj-61sj, low severity), so
-`composer audit` failed. The nightly `mutation` job and `composer mutation` went with it. The numbers below are the last
-ones measured and do not move until it is back.
-
-To restore it, once a fixed `colinodell/json5` is released: `composer require --dev "infection/infection:^0.35"`, then
-put back `config.allow-plugins."infection/extension-installer"`, the `mutation` script in `composer.json` and the job in
-`.github/workflows/ci.yml` (both are in the history). `infection.json5` is still here.
+Infection was removed from 2026-12-16 to 2026-12-26 because of an advisory in `colinodell/json5`
+([OD-24](../architecture/open-decisions.md)). Version 3.1.1 fixes it, so `composer mutation` and the nightly `mutation`
+job are back, and the job fails below 75%.
 
 | | Value |
 |---|---|
-| Date | 2026-12-15 |
+| Date | 2026-12-26 (first measured on 2026-12-15) |
 | Scope | `src/Domain` |
 | Tests it runs | the `Unit` and `Security` suites (`infection.json5`): the suites that need no database |
-| Mutants | 1,383 |
-| Killed by tests | 1,205 |
-| Escaped | 178 |
+| Mutants | 1,433 (1,383) |
+| Killed by tests | 1,249, and 1 error (1,205) |
+| Escaped | 183 (178) |
 | Not covered | 0 |
 | Covered-code MSI | **87%** (the first run, with `Unit` only, was 77% on 1,073 mutants) |
-| PHP, Laravel | 8.3.37, 13.46.0 (the stable dependencies, in a Docker copy) |
+| PHP | 8.3, stable dependencies, in a Docker copy without `intl` |
 
-The run needs a coverage driver. The development machine has none (no pcov, Xdebug or phpdbg), and the repository's
-`vendor` directory is installed for PHP 8.6, so the run was made in a copy of the repository inside the
-`lrm-php:8.3-pcov` image (`composer update`, then `vendor/bin/infection --threads=4`). `composer mutation` did the
+The run needs a coverage driver. The development machine has none (no pcov, Xdebug or phpdbg), so the run was made in a copy of the repository inside the
+`lrm-php:8.3-pcov` image (`docker/php/Dockerfile` plus `pecl install pcov`; `composer update`, then `vendor/bin/infection --threads=4`). `composer mutation` did the
 same on a machine that has a driver.
 
 The first run was 77%. Most of the survivors were not gaps in the domain's tests: `Security` was not in the suites
@@ -40,7 +34,7 @@ the run it was 82%. The rest was closed with tests for what was really unspecifi
 - `tests/Unit/EndpointPolicyBoundariesTest.php`: the last value each limit accepts and the first it refuses, and the
   defaults of `HealthThresholds`.
 
-## What is left (178)
+## What is left (178 on 2026-12-15; the 5 since then were not looked at)
 
 The survivors are mostly of these kinds, and none was judged worth a test of its own:
 
