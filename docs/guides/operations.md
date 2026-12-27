@@ -11,9 +11,41 @@ php artisan outbox:work --max-time=3600 --memory=256
 php artisan inbox:work --max-time=3600 --memory=256
 ```
 
+They end after an hour (`--max-time`) and the supervisor starts them again. With Supervisor, put this in `/etc/supervisor/conf.d/reliable-messaging.conf`, and change the path and the user. Leave out the block you do not need.
+
+```ini
+[program:outbox-worker]
+command=php /var/www/your-app/artisan outbox:work --max-time=3600 --memory=256
+process_name=%(program_name)s_%(process_num)02d
+numprocs=2
+user=www-data
+autostart=true
+autorestart=true
+stopwaitsecs=60
+
+[program:inbox-worker]
+command=php /var/www/your-app/artisan inbox:work --max-time=3600 --memory=256
+process_name=%(program_name)s_%(process_num)02d
+numprocs=2
+user=www-data
+autostart=true
+autorestart=true
+stopwaitsecs=310
+```
+
+```bash
+sudo supervisorctl reread
+sudo supervisorctl update
+sudo supervisorctl restart 'outbox-worker:*' 'inbox-worker:*'
+```
+
+The last line is also what a deploy runs, after its migrations.
+
 Stop them with `SIGTERM` and allow at least 30 seconds (inbox: `inbox.lease_seconds`) before killing. Restart them after each deploy, after migrations.
 
 ## Schedule
+
+Add this to `routes/console.php`. Laravel's own scheduler must be running: one cron entry, `* * * * * cd /var/www/your-app && php artisan schedule:run`.
 
 <!-- example: schedule -->
 ```php

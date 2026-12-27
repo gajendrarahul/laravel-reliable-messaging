@@ -2,7 +2,7 @@
 
 A transactional outbox and inbox for Laravel. Record an event in the same database transaction as your business data, and workers deliver it as a signed webhook, with retries, dead letters and circuit breakers. On PostgreSQL and MySQL, with multi-tenancy.
 
-> **Release candidate.** `v1.0.0-rc.1` is for trying the package out before 1.0.0. Install it with `composer require gajendrarahul/laravel-reliable-messaging:^1.0@rc`.
+> **Release candidate.** `v1.0.0-rc.1` is for trying the package out before 1.0.0. The version needs `@rc`, as shown below.
 
 ## Guarantees
 
@@ -13,7 +13,35 @@ A transactional outbox and inbox for Laravel. Record an event in the same databa
 
 Exactly-once delivery over a network is not offered. See [delivery guarantees](docs/architecture/delivery-guarantees.md).
 
-## Example
+## Requirements
+
+| | Supported |
+|---|---|
+| PHP | 8.3, 8.4, 8.5 |
+| Laravel | 12, 13 |
+| PostgreSQL | 15 or newer |
+| MySQL | 8.4 LTS, 9.x |
+
+MariaDB, SQLite and SQL Server are not supported. The [compatibility matrix](docs/release/compatibility-matrix.md) says what has actually been tested.
+
+## Install
+
+A new Laravel application uses SQLite, which does not work here: connect PostgreSQL or MySQL first.
+
+```bash
+composer require "gajendrarahul/laravel-reliable-messaging:^1.0@rc"
+php artisan vendor:publish --tag=reliable-messaging-config
+php artisan vendor:publish --tag=reliable-messaging-migrations
+php artisan migrate
+```
+
+**New here? Follow [Getting started](docs/guides/getting-started.md).** It goes from a new application to a delivered webhook, step by step, with code to copy.
+
+## Use
+
+1. Write a class for your event, such as `OrderPlaced` ([example](docs/guides/getting-started.md#4-describe-an-event)).
+2. Create an endpoint: the URL that receives it ([example](docs/guides/endpoints.md#manage-endpoints)).
+3. Record the event in the same transaction as your data:
 
 <!-- example: overview -->
 ```php
@@ -27,26 +55,19 @@ Messaging::transaction(function () {
 });
 ```
 
+4. Run a worker. It signs and sends what you recorded, and retries when that fails:
+
 ```bash
 php artisan outbox:work
 ```
 
-`OrderPlaced` is a class of yours. [Getting started](docs/guides/getting-started.md) shows it.
+In production, keep workers running with a supervisor and schedule the maintenance commands: [Operations](docs/guides/operations.md).
 
-## Requirements
-
-| | Supported |
-|---|---|
-| PHP | 8.3, 8.4, 8.5 |
-| Laravel | 12, 13 |
-| PostgreSQL | 15 or newer |
-| MySQL | 8.4 LTS, 9.x |
-
-MariaDB, SQLite and SQL Server are not supported. The [compatibility matrix](docs/release/compatibility-matrix.md) says what has actually been tested.
+To receive webhooks in Laravel, use [the inbox](docs/guides/receiving-webhooks.md).
 
 ## Documentation
 
-- [Getting started](docs/guides/getting-started.md)
+- [Getting started](docs/guides/getting-started.md), step by step, with troubleshooting
 - [Recording messages](docs/guides/recording.md)
 - [Endpoints and dead letters](docs/guides/endpoints.md)
 - [Receiving LRM webhooks](docs/guides/verifying-signatures.md), for the other side, in any language

@@ -38,6 +38,7 @@ for database in "$@"; do
     unset SHOP_WEBHOOK_SECRET
     : >storage/logs/laravel.log
     php artisan migrate:fresh --force
+    php artisan outbox:status
     export "$(php artisan demo:endpoint http://127.0.0.1:8000/webhooks/shop | grep '^SHOP_WEBHOOK_SECRET=')"
     php /src/scripts/fresh-install/prepare.php /tmp/app inbox
 
