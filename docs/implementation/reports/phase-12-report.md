@@ -1,6 +1,6 @@
 # Phase 12 Report: Documentation and Public Release
 
-Status: **ready for review**. Nothing is tagged or published. Date: 2026-12-26.
+Status: **ready for review**. The maintainer approved `v1.0.0-rc.1` on 2026-12-27. Date: 2026-12-26.
 
 ## Completed functionality
 
@@ -82,7 +82,7 @@ The Prometheus adapter runs against a stand-in for `promphp/prometheus_client_ph
 | SECURITY.md contact | Done: GitHub private vulnerability reporting, enabled on the repository |
 | Docs reconciled | Done, 2026-12-23 (I-98) |
 | Threat model, SSRF vector and Standard Webhooks reviews | Done, 2026-12-23 ("Security reviews" below) |
-| Version, tag, Packagist, release notes | Not started; each needs approval |
+| Version, tag, Packagist, release notes | `v1.0.0-rc.1` approved by the maintainer on 2026-12-27, tagged once CI passes. Packagist is submitted by the maintainer. GitHub release notes: not started |
 
 ## Deviations and decisions
 
@@ -90,9 +90,9 @@ The Prometheus adapter runs against a stand-in for `promphp/prometheus_client_ph
 
 ## Known issues and risks
 
-The `guzzlehttp/guzzle` constraint still allows versions with an advisory (PKSA-m2sm-vwsc-j9wy, below 7.19.1 and 8.8.1, proxy header on CLI). The transport always sets the `proxy` option, but whether that fully avoids it has not been checked. Decide whether to raise the floors.
+The Guzzle advisory PKSA-m2sm-vwsc-j9wy (GHSA-jxpx-53gf-mvvw) is closed: the minimums are 7.19.1 and 8.8.1, and the transport always sets `proxy` (`e4c6f7d`).
 
-CI's "stable" jobs now resolve Guzzle 8 with Laravel 13; CI has not run on this tree.
+The cause of the claim deadlock (finding 6) is not known; workers retry it.
 
 ## Long runs (2026-12-23)
 

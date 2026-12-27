@@ -2,7 +2,7 @@
 
 A transactional outbox and inbox for Laravel. Record an event in the same database transaction as your business data, and workers deliver it as a signed webhook, with retries, dead letters and circuit breakers. On PostgreSQL and MySQL, with multi-tenancy.
 
-> **Not released yet.** There is no tagged version.
+> **Release candidate.** `v1.0.0-rc.1` is for trying the package out before 1.0.0. Install it with `composer require gajendrarahul/laravel-reliable-messaging:^1.0@rc`.
 
 ## Guarantees
 

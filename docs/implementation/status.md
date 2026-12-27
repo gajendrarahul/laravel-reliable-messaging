@@ -22,11 +22,11 @@ Last updated: 2026-12-26 (**Phase 12 is in progress; the work so far is pushed**
 
 Report: [phase-12](reports/phase-12-report.md). Read it first. Guides, `README.md`, `SECURITY.md`, the `Documentation` test suite and `scripts/fresh-install.sh` are written; `composer ci` passes on Guzzle 7 and 8 (2547 tests, 32 skipped), and the lowest dependencies pass.
 
-**Next: the maintainer approves the version and the tag.** Everything else on the release checklist is done or waived (phase-12 report). Suggested: `v1.0.0-rc.1` first, `v1.0.0` after a few days. Nothing is tagged or published.
+**Now: release candidate `v1.0.0-rc.1`**, approved by the maintainer on 2026-12-27 (check `git tag`; the tag follows a green CI run). **Next:** the maintainer submits the package on packagist.org; then check that the install command of [getting started](../guides/getting-started.md) works from there. After a few days without problems, ask for approval of `v1.0.0`.
 
 2026-12-26, on `17cf2e2`: the full GitHub matrix (52 jobs), the long runs on both engines and the fresh installs pass. S16 is met on both engines, S15 is waived (OD-27). The full matrix found one bug, now fixed: a claim cancelled by a deadlock ended the worker.
 
-When the release is approved: change "Not released yet" in `README.md`, the "not on Packagist yet" steps in `docs/guides/getting-started.md` and the version section of `CHANGELOG.md`, then tag and push. The maintainer submits the package on packagist.org.
+For `v1.0.0`: remove `@rc` and the release candidate notes from `README.md` and `docs/guides/getting-started.md`, and date the version in `CHANGELOG.md`.
 
 **Done and open items**
 1. OD-26 is done: Guzzle 7 and 8 both work, and a new Laravel 13 application installs the package from GitHub (checked 2026-12-23).
@@ -81,7 +81,8 @@ On the WSL machine (Docker Desktop style networking) the Toxiproxy container is 
 
 ## Waiting on the maintainer
 
-- The version number, the tag, Packagist and the release notes. Each needs approval.
+- Submitting the package on Packagist.
+- Approval of `v1.0.0` and of GitHub release notes.
 
 ## Setting up another machine
 
