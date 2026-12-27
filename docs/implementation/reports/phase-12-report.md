@@ -1,6 +1,6 @@
 # Phase 12 Report: Documentation and Public Release
 
-Status: **ready for review**. The maintainer approved `v1.0.0-rc.1` on 2026-12-27. Date: 2026-12-26.
+Status: **ready for review**. The maintainer approved `v1.0.0-rc.1` and `v1.0.0` on 2026-12-27. Date: 2026-12-26.
 
 ## Completed functionality
 
@@ -82,7 +82,7 @@ The Prometheus adapter runs against a stand-in for `promphp/prometheus_client_ph
 | SECURITY.md contact | Done: GitHub private vulnerability reporting, enabled on the repository |
 | Docs reconciled | Done, 2026-12-23 (I-98) |
 | Threat model, SSRF vector and Standard Webhooks reviews | Done, 2026-12-23 ("Security reviews" below) |
-| Version, tag, Packagist, release notes | `v1.0.0-rc.1` approved, tagged and on Packagist, 2026-12-27. GitHub release notes and `v1.0.0`: not started, each needs approval |
+| Version, tag, Packagist, release notes | `v1.0.0-rc.1` approved, tagged and on Packagist, 2026-12-27. `v1.0.0` approved the same day, with the same code. GitHub release notes: not started, need approval |
 
 ## Deviations and decisions
 

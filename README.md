@@ -2,8 +2,6 @@
 
 A transactional outbox and inbox for Laravel. Record an event in the same database transaction as your business data, and workers deliver it as a signed webhook, with retries, dead letters and circuit breakers. On PostgreSQL and MySQL, with multi-tenancy.
 
-> **Release candidate.** `v1.0.0-rc.1` is for trying the package out before 1.0.0. The version needs `@rc`, as shown below.
-
 ## Guarantees
 
 - **Atomic recording.** A message exists if, and only if, your transaction commits.
@@ -29,7 +27,7 @@ MariaDB, SQLite and SQL Server are not supported. The [compatibility matrix](doc
 A new Laravel application uses SQLite, which does not work here: connect PostgreSQL or MySQL first.
 
 ```bash
-composer require "gajendrarahul/laravel-reliable-messaging:^1.0@rc"
+composer require gajendrarahul/laravel-reliable-messaging
 php artisan vendor:publish --tag=reliable-messaging-config
 php artisan vendor:publish --tag=reliable-messaging-migrations
 php artisan migrate

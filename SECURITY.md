@@ -10,7 +10,7 @@ Include the affected version or commit, what an attacker can do, and the steps t
 
 ## Supported versions
 
-Until 1.0.0, the newest release candidate gets security fixes. After it, the latest minor of the current major gets security fixes, and the previous major gets them for 6 months after a new major ([versioning policy](docs/release/versioning-policy.md)).
+The latest minor of the current major gets security fixes, and the previous major gets them for 6 months after a new major ([versioning policy](docs/release/versioning-policy.md)).
 
 ## What the package protects
 

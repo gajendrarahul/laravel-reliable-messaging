@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-27
+
+The first stable release. The code is the same as in 1.0.0-rc.1.
+
 ## [1.0.0-rc.1] - 2026-12-27
 
 The first release candidate.

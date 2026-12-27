@@ -49,10 +49,8 @@ For MySQL use `DB_CONNECTION=mysql` and `DB_PORT=3306`. If binary logging is on,
 
 ## 2. Install the package
 
-1.0.0 is a **release candidate**, so the version needs `@rc`:
-
 ```bash
-composer require "gajendrarahul/laravel-reliable-messaging:^1.0@rc"
+composer require gajendrarahul/laravel-reliable-messaging
 ```
 
 Then copy its configuration and migrations into your application, and create the tables:
@@ -334,7 +332,7 @@ Start with `php artisan outbox:status` (what is waiting or given up on) and `php
 | Delivery fails with `http_401` | The receiver has a different secret, or a server clock is wrong |
 | Delivery fails with `http_404` | The URL path is wrong, or the inbox source is not configured |
 | Delivery stays pending with `connection_refused` | The receiver is not running. It is retried automatically |
-| `composer require` finds no matching version | The `@rc` in step 2 was left out. Composer installs only stable versions unless you ask for another |
+| `composer require` finds no matching version | Your PHP or Laravel is too old, or a PHP extension is missing. The message names it; compare with [Before you start](#before-you-start) |
 | `composer require` names `guzzlehttp/guzzle` as the conflict | Your application is locked to a Guzzle older than 7.19.1 or 8.8.1. Add `-W` to the command so Composer may upgrade it |
 
 After fixing the cause of a failed (dead-lettered) delivery, send it again:

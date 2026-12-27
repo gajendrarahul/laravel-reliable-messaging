@@ -1,6 +1,6 @@
 # Where the work stands
 
-Last updated: 2026-12-27 (**Phase 12: the release candidate is out**; Phase 11 was accepted on 2026-12-22).
+Last updated: 2026-12-27 (**Phase 12: v1.0.0**; Phase 11 was accepted on 2026-12-22).
 
 ## Done
 
@@ -22,11 +22,9 @@ Last updated: 2026-12-27 (**Phase 12: the release candidate is out**; Phase 11 w
 
 Report: [phase-12](reports/phase-12-report.md). Read it first. Guides, `README.md`, `SECURITY.md`, the `Documentation` test suite and `scripts/fresh-install.sh` are written; `composer ci` passes on Guzzle 7 and 8 (2547 tests, 32 skipped), and the lowest dependencies pass.
 
-**Now: `v1.0.0-rc.1` is released** (2026-12-27, tag on `d1de076`, on Packagist with automatic updates). The install command of [getting started](../guides/getting-started.md) works from Packagist in new Laravel 12 and 13 applications (PHP 8.4). **Next:** try it in a real project for a few days, fix what turns up, then ask for approval of `v1.0.0`.
+**Now: `v1.0.0`**, approved by the maintainer on 2026-12-27, the same day as `v1.0.0-rc.1`, with the same code (check `git tag`; the tag follows a green CI run). The release candidate was not tried in a real project first. Packagist updates by itself. **Next:** fixes for what users report. Open question: what caused the claim deadlock on MySQL (phase-12 report, finding 6).
 
 2026-12-26, on `17cf2e2`: the full GitHub matrix (52 jobs), the long runs on both engines and the fresh installs pass. S16 is met on both engines, S15 is waived (OD-27). The full matrix found one bug, now fixed: a claim cancelled by a deadlock ended the worker.
-
-For `v1.0.0`: remove `@rc` and the release candidate notes from `README.md` and `docs/guides/getting-started.md`, and date the version in `CHANGELOG.md`.
 
 **Done and open items**
 1. OD-26 is done: Guzzle 7 and 8 both work, and a new Laravel 13 application installs the package from GitHub (checked 2026-12-23).
@@ -81,7 +79,7 @@ On the WSL machine (Docker Desktop style networking) the Toxiproxy container is 
 
 ## Waiting on the maintainer
 
-- Approval of `v1.0.0` and of GitHub release notes.
+- GitHub release notes, if wanted. They need approval.
 
 ## Setting up another machine
 
