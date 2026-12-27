@@ -1,6 +1,6 @@
 # Where the work stands
 
-Last updated: 2026-12-26 (**Phase 12 is in progress; the work so far is pushed**; Phase 11 was accepted on 2026-12-22).
+Last updated: 2026-12-27 (**Phase 12: the release candidate is out**; Phase 11 was accepted on 2026-12-22).
 
 ## Done
 
@@ -22,7 +22,7 @@ Last updated: 2026-12-26 (**Phase 12 is in progress; the work so far is pushed**
 
 Report: [phase-12](reports/phase-12-report.md). Read it first. Guides, `README.md`, `SECURITY.md`, the `Documentation` test suite and `scripts/fresh-install.sh` are written; `composer ci` passes on Guzzle 7 and 8 (2547 tests, 32 skipped), and the lowest dependencies pass.
 
-**Now: release candidate `v1.0.0-rc.1`**, approved by the maintainer on 2026-12-27 (check `git tag`; the tag follows a green CI run). **Next:** the maintainer submits the package on packagist.org; then check that the install command of [getting started](../guides/getting-started.md) works from there. After a few days without problems, ask for approval of `v1.0.0`.
+**Now: `v1.0.0-rc.1` is released** (2026-12-27, tag on `d1de076`, on Packagist with automatic updates). The install command of [getting started](../guides/getting-started.md) works from Packagist in new Laravel 12 and 13 applications (PHP 8.4). **Next:** try it in a real project for a few days, fix what turns up, then ask for approval of `v1.0.0`.
 
 2026-12-26, on `17cf2e2`: the full GitHub matrix (52 jobs), the long runs on both engines and the fresh installs pass. S16 is met on both engines, S15 is waived (OD-27). The full matrix found one bug, now fixed: a claim cancelled by a deadlock ended the worker.
 
@@ -81,7 +81,6 @@ On the WSL machine (Docker Desktop style networking) the Toxiproxy container is 
 
 ## Waiting on the maintainer
 
-- Submitting the package on Packagist.
 - Approval of `v1.0.0` and of GitHub release notes.
 
 ## Setting up another machine

@@ -82,7 +82,7 @@ The Prometheus adapter runs against a stand-in for `promphp/prometheus_client_ph
 | SECURITY.md contact | Done: GitHub private vulnerability reporting, enabled on the repository |
 | Docs reconciled | Done, 2026-12-23 (I-98) |
 | Threat model, SSRF vector and Standard Webhooks reviews | Done, 2026-12-23 ("Security reviews" below) |
-| Version, tag, Packagist, release notes | `v1.0.0-rc.1` approved by the maintainer on 2026-12-27, tagged once CI passes. Packagist is submitted by the maintainer. GitHub release notes: not started |
+| Version, tag, Packagist, release notes | `v1.0.0-rc.1` approved, tagged and on Packagist, 2026-12-27. GitHub release notes and `v1.0.0`: not started, each needs approval |
 
 ## Deviations and decisions
 
